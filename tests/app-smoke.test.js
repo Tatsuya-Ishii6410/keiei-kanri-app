@@ -346,6 +346,18 @@ const SCENARIO = String.raw`(async () => {
     renderNavBadges([]); ok(!document.querySelector('.nav-n'), '0件でバッジが残る');
     renderDashV2();
   });
+  // Issue #5（12）：入力ミス・ログイン失敗で欄が揺れ、その後に alert（エラーは alert のまま）
+  await step('入力ミスの揺れ', async () => {
+    const al = window.alert; let said = ''; window.alert = (m) => { said = String(m); };
+    try {
+      openProjectModal(); document.getElementById('p-name').value = ''; saveProject();
+      ok(document.getElementById('p-name').classList.contains('shake') && said === '', '案件名の欄が揺れない／alert が先に出た');
+      await wait(450); ok(said === '案件名を入力してください', '揺れのあとに alert が出ない：' + said);
+      closeModal('modal-add-project');
+      ok(shakeFields(['login-email', false, 'login-pass']) === 2 && document.getElementById('login-pass').classList.contains('shake'), 'ログインの欄が揺れない');
+      await wait(550); ok(!document.querySelector('.shake'), '揺れが終わっても class が残る');
+    } finally { window.alert = al; }
+  });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');
     if (!d) return;

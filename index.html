@@ -625,6 +625,10 @@ body.bs-nav2 .content :is(.page,.section-header,.card,.report-card,.tab-group){s
 .nav-n{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#DC2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;font-family:'Inter',sans-serif;flex:none}
 .nav-n.pop{animation:uc-pop .3s ease-out}
 @media (prefers-reduced-motion:reduce){.nav-n.pop{animation:none}}
+/* 入力ミスの欄の揺れ（Issue #5・12）。transform のみ・動きを減らす設定では無効 */
+@keyframes shake-x{20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+.shake{animation:shake-x .4s ease-in-out}
+@media (prefers-reduced-motion:reduce){.shake{animation:none}}
 .pj-tab-n{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:var(--amber-bg);color:var(--amber-text);font-size:11px;font-weight:700;line-height:18px}
 .pj-tab-n:empty{display:none}
 .pj-pipe-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -5423,9 +5427,21 @@ function openProjectModal(id,defStatus){
   openModal('modal-add-project');
 }
 
+/* 入力ミスの欄を左右に小さく揺らす（Issue #5・12）。formAlert は、揺らして少し置いてから alert を出す（alert は画面を止めるので、揺れを先に見せる。「エラーは alert のまま」は変えない）。動きを減らす設定では揺らさない */
+function shakeFields(ids){
+  const els=(ids||[]).filter(Boolean).map(i=>document.getElementById(i)).filter(Boolean);
+  els.forEach(el=>{el.classList.remove('shake');void el.offsetWidth;el.classList.add('shake');setTimeout(()=>el.classList.remove('shake'),500);});
+  if(els[0]&&els[0].focus)try{els[0].focus();}catch(e){}
+  return els.length;
+}
+function formAlert(msg,ids){
+  shakeFields([].concat(ids||[]));
+  const reduced=!!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  setTimeout(()=>alert(msg),reduced?0:320);
+}
 function saveProject(){
   const name=document.getElementById('p-name').value.trim();
-  if(!name){alert('案件名を入力してください');return;}
+  if(!name){formAlert('案件名を入力してください','p-name');return;}
   const values={
     name,
     client:document.getElementById('p-client').value.trim(),
@@ -5645,7 +5661,7 @@ function calcQuoteTotal(){
 
 function createQuote(){
   const subject=document.getElementById('q-subject').value.trim();
-  if(!subject){alert('件名を入力してください');return;}
+  if(!subject){formAlert('件名を入力してください','q-subject');return;}
   const sub=currentQuoteItems.reduce((a,it)=>a+it.qty*it.unit,0);
   const type=currentDocType||'見積書';
   const expire=document.getElementById('q-expire').value;
@@ -5813,7 +5829,7 @@ function saveInvoiceEdit(){
   const q=S.quotes.find(x=>x.id===editQuoteId);
   if(!q){alert('対象の請求書が見つかりませんでした');return;}
   const subject=document.getElementById('q-subject').value.trim();
-  if(!subject){alert('件名を入力してください');return;}
+  if(!subject){formAlert('件名を入力してください','q-subject');return;}
   const expire=document.getElementById('q-expire').value;
   const patch={
     subject,
@@ -7135,7 +7151,7 @@ function saveLedger(){
   const desc=document.getElementById('l-desc').value.trim();
   const amount=parseInt(document.getElementById('l-amount').value)||0;
   const memo=document.getElementById('l-memo').value.trim();
-  if(!date||!desc||!amount){alert('日付・摘要・金額を入力してください');return;}
+  if(!date||!desc||!amount){formAlert('日付・摘要・金額を入力してください',[!date&&'l-date',!desc&&'l-desc',!amount&&'l-amount']);return;}
   const extra={
     withWhom:document.getElementById('l-with').value.trim(),
     purpose:document.getElementById('l-purpose').value.trim(),
@@ -8352,9 +8368,9 @@ function saveTravelEntry(){
   let amount=parseInt(document.getElementById('te-amount').value)||0;
   // 編集では金額0円・区間なしでも保存できる（カレンダーから作った要編集の行を少しずつ埋めるため）
   const editing=editTravelId!==null;
-  if(!date){alert('日付を入力してください');return;}
-  if(!editing&&!amount){alert('日付と金額を入力してください');return;}
-  if(!editing&&!from&&!to){alert('出発地か到着地を入力してください');return;}
+  if(!date){formAlert('日付を入力してください','te-date');return;}
+  if(!editing&&!amount){formAlert('日付と金額を入力してください','te-amount');return;}
+  if(!editing&&!from&&!to){formAlert('出発地か到着地を入力してください',['te-from','te-to']);return;}
   if(round)amount*=2;
 
   const isRound=round||(editing&&editTravelRound);
@@ -11202,7 +11218,7 @@ async function doLogin(){
   const email=document.getElementById('login-email').value.trim().toLowerCase();
   const pass=document.getElementById('login-pass').value;
   err.textContent='';
-  if(!email||!pass){err.textContent='メールアドレスとパスワードを入力してください';return;}
+  if(!email||!pass){err.textContent='メールアドレスとパスワードを入力してください';shakeFields([!email&&'login-email',!pass&&'login-pass']);return;}
 
   let cred;
   try{cred=await ensureCredentials();}
@@ -11222,6 +11238,7 @@ async function doLogin(){
   }
   authFailCount++;
   err.textContent='メールアドレスまたはパスワードが正しくありません';
+  shakeFields(['login-email','login-pass']);
   if(authFailCount>=3)lockLogin();
 }
 
