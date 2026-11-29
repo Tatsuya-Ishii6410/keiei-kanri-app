@@ -303,6 +303,15 @@ const SCENARIO = String.raw`(async () => {
     // 操作は今までどおり（チェックの切り替えで一覧が変わる）
     nav('projects'); el.checked = true; el.dispatchEvent(new Event('change')); ok(el.checked, 'トグルが切り替わらない'); el.checked = false; el.dispatchEvent(new Event('change'));
   });
+  // Issue #5（05）：一括請求書・一括ステータス・銀行CSV・ドライブ同期の行のチェックはアニメつき（class=ck）。月次締めの各項目はボタン式なので対象外
+  await step('チェックアニメ', async () => {
+    const all = [...document.scripts].map(s => s.textContent).join('');
+    ['bs-check', 'bulk-check', 'bank-check', 'inv-check'].forEach(c => ok(all.includes('class="' + c + ' ck"'), c + ' の行に class=ck が無い'));
+    const probe = document.createElement('input'); probe.type = 'checkbox'; probe.className = 'ck'; probe.checked = true; document.body.appendChild(probe);
+    const cs = getComputedStyle(probe);
+    ok(cs.appearance === 'none' && cs.width === '18px' && cs.backgroundColor === 'rgb(57, 118, 246)', 'チェックの見た目が当たっていない：' + cs.appearance + '/' + cs.width + '/' + cs.backgroundColor);
+    probe.remove();
+  });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');
     if (!d) return;

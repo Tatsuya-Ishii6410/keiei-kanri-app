@@ -596,12 +596,19 @@ body.bs-nav2 .content :is(.page,.section-header,.card,.report-card,.tab-group){s
 .pj-switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:-8px 0 4px;font-size:13px;color:var(--text-secondary);cursor:pointer}
 .pj-switch input{width:18px;height:18px;margin:0;flex:none}
 /* トグルスイッチ（Issue #5・02）：オン/オフの表示切替だけ。中身は同じチェックボックスなので onchange・保存は変わらない */
-.tg{-webkit-appearance:none;appearance:none;position:relative;width:38px!important;height:22px!important;margin:0;flex:none;border-radius:999px;background:#CBD5E1;cursor:pointer;vertical-align:middle;transition:background-color .15s ease}
+.tg{-webkit-appearance:none;appearance:none;position:relative;padding:0;width:38px!important;height:22px!important;margin:0;flex:none;border-radius:999px;background:#CBD5E1;cursor:pointer;vertical-align:middle;transition:background-color .15s ease}
 .tg::before{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s ease}
 .tg:checked{background:#3976F6}
 .tg:checked::before{transform:translateX(16px)}
 .tg:focus-visible{outline:2px solid #3976F6;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.tg,.tg::before{transition:none}}
+/* チェックボックスのチェックアニメ（Issue #5・05）：一括請求書・一括ステータス・銀行CSV・ドライブ同期の行だけ。付いた時にチェックが小さく跳ねる（transition なので、描き直しのときは動かない） */
+.ck{-webkit-appearance:none;appearance:none;position:relative;padding:0;width:18px!important;height:18px!important;margin:0;flex:none;border:1.5px solid #94A3B8;border-radius:5px;background:#fff;cursor:pointer;vertical-align:middle;transition:background-color .15s ease,border-color .15s ease}
+.ck::after{content:'';position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) scale(0);transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.ck:checked{background:#3976F6;border-color:#3976F6}
+.ck:checked::after{transform:rotate(45deg) scale(1)}
+.ck:focus-visible{outline:2px solid #3976F6;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.ck,.ck::after{transition:none}}
 .pj-tab-n{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:var(--amber-bg);color:var(--amber-text);font-size:11px;font-weight:700;line-height:18px}
 .pj-tab-n:empty{display:none}
 .pj-pipe-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -10140,7 +10147,7 @@ function renderBulkStatusList(){
         ?`<td><input type="date" class="bs-plan" data-id="${p.id}" value="${planDefault}" style="font-size:12px"></td>`
         :`<td>${hasLinkedInvoice(p)?'<span class="badge badge-amber">紐づく請求書あり</span>':'<span style="color:var(--text-muted);font-size:12px">-</span>'}</td>`;
       return`<tr>
-      <td><input type="checkbox" class="bs-check" value="${p.id}" checked onchange="updateBulkStatusCount()" style="width:auto"></td>
+      <td><input type="checkbox" class="bs-check ck" value="${p.id}" checked onchange="updateBulkStatusCount()" style="width:auto"></td>
       <td style="font-size:12px">${p.client||'-'}</td>
       <td style="font-weight:500">${p.name}</td>
       <td>${invoiceBadge(p)}</td>
@@ -10409,7 +10416,7 @@ function renderInvFileList(){
           作成日：${ex.date||'-'}<br>作成方法：${quoteSourceLabel(ex)}
         </div>`:'';
       return`<tr>
-      <td><input type="checkbox" class="inv-check" value="${i}" ${f.dup==='none'?'checked':''} style="width:auto"></td>
+      <td><input type="checkbox" class="inv-check ck" value="${i}" ${f.dup==='none'?'checked':''} style="width:auto"></td>
       <td style="font-size:11px">${f.name}</td>
       <td style="font-size:12px">${f.client||'-'}</td>
       <td>${invStateBadge(f)}</td>
@@ -12340,7 +12347,7 @@ function bankCardHtml(r,i){
   const opts=LEDGER_TYPES.map(x=>`<option ${x===r.type?'selected':''}>${x}</option>`).join('');
   return mobCard(
     `<div class="mob-check">
-      <input type="checkbox" class="bank-check" ${r.checked?'checked':''} onchange="bankRows[${i}].checked=this.checked">
+      <input type="checkbox" class="bank-check ck" ${r.checked?'checked':''} onchange="bankRows[${i}].checked=this.checked">
       <div style="flex:1">
         <input type="date" value="${r.date}" oninput="bankRows[${i}].date=this.value" style="font-size:12px">
       </div>
@@ -13085,7 +13092,7 @@ function renderBulkInvoiceList(){
     +'<th style="width:36px"></th><th>顧客名</th><th>案件名</th><th style="min-width:200px">品名・件名</th><th style="text-align:right">金額</th>'
     +'</tr></thead><tbody>'
     +list.map(p=>`<tr>
-      <td><input type="checkbox" class="bulk-check" value="${p.id}" checked onchange="updateBulkCount()" style="width:auto"></td>
+      <td><input type="checkbox" class="bulk-check ck" value="${p.id}" checked onchange="updateBulkCount()" style="width:auto"></td>
       <td style="font-size:12px">${p.client||'-'}</td>
       <td style="font-size:12px">${p.name}</td>
       <td><input type="text" class="bulk-name" data-id="${p.id}" value="${escAttr(defaultItemName(p,mi))}" style="font-size:12px"></td>
@@ -15639,7 +15646,7 @@ function renderBankPreview(){
     +'<th style="min-width:110px">金額</th><th>収支</th><th style="min-width:210px">突合</th>'
     +'</tr></thead><tbody>'
     +bankRows.map((r,i)=>`<tr>
-      <td><input type="checkbox" class="bank-check" ${r.checked?'checked':''} onchange="bankRows[${i}].checked=this.checked" style="width:auto"></td>
+      <td><input type="checkbox" class="bank-check ck" ${r.checked?'checked':''} onchange="bankRows[${i}].checked=this.checked" style="width:auto"></td>
       <td><input type="date" value="${r.date}" oninput="bankRows[${i}].date=this.value" style="font-size:12px"></td>
       <td style="font-size:11px">${r.desc}${bankBadges(r)?'<br>'+bankBadges(r):''}</td>
       <td><select onchange="bankRows[${i}].type=this.value;renderBankPreview()" style="font-size:12px">${opts(r.type)}</select>${entertainInputs('bankRows',i,r)}</td>
