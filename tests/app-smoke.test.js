@@ -312,6 +312,17 @@ const SCENARIO = String.raw`(async () => {
     ok(cs.appearance === 'none' && cs.width === '18px' && cs.backgroundColor === 'rgb(57, 118, 246)', 'チェックの見た目が当たっていない：' + cs.appearance + '/' + cs.width + '/' + cs.backgroundColor);
     probe.remove();
   });
+  // Issue #5（04・11）：同期中は回転、同期中→同期済みになったときだけ完了の動き。ほかの変化では出さない
+  await step('同期の進行と完了の表示', async () => {
+    const prev = dv2SyncState, ind = () => document.getElementById('save-indicator'), anim = () => getComputedStyle(ind().querySelector('.si-ic')).animationName;
+    setSyncStatus('sync'); ok(ind().classList.contains('sync') && anim() === 'spin' && /同期中/.test(ind().textContent), '同期中の回転が出ない：' + anim());
+    ok(document.getElementById('tb-sync').classList.contains('is-sync') && /同期中/.test(document.getElementById('tb-sync').getAttribute('aria-label')), '上部の同期中の表示が変わらない');
+    setSyncStatus('ok'); ok(ind().classList.contains('just-ok') && anim() === 'uc-pop' && /同期済み/.test(ind().textContent) && document.getElementById('tb-sync').classList.contains('just-ok'), '同期済みになった時の完了の動きが出ない：' + anim());
+    ok(/✓/.test(document.getElementById('dv2-hello-sub') ? document.getElementById('dv2-hello-sub').textContent : '✓'), 'あいさつ行にチェックが出ない');
+    setSyncStatus('ok'); ok(!ind().classList.contains('just-ok'), '同期中を挟まないのに完了の動きが出る');
+    setSyncStatus('err', 'test'); setSyncStatus(prev === 'err' ? 'ok' : prev);
+    await wait(1700); ok(!document.querySelector('.just-ok'), '完了の動きが消えない');
+  });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');
     if (!d) return;

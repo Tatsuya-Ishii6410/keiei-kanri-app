@@ -609,6 +609,15 @@ body.bs-nav2 .content :is(.page,.section-header,.card,.report-card,.tab-group){s
 .ck:checked::after{transform:rotate(45deg) scale(1)}
 .ck:focus-visible{outline:2px solid #3976F6;outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.ck,.ck::after{transition:none}}
+/* 同期の進行と完了（Issue #5・04/11）：同期中＝回転・明滅／直前が同期中で終わったとき＝チェックが一度ポンと出る。％は GAS が出さないので不確定の表示だけ */
+@keyframes sync-pulse{50%{opacity:.35}}
+.save-indicator .si-ic{display:inline-block}
+.save-indicator.sync .si-ic{animation:spin 1s linear infinite}
+.save-indicator.just-ok .si-ic{animation:uc-pop .4s ease-out}
+.tb-sync.is-sync .tb-sync-dot,.dv2-st.st-sync{animation:sync-pulse 1s ease-in-out infinite}
+.tb-sync.just-ok .tb-sync-dot,.dv2-st.just-ok .dv2-st-ic{animation:uc-pop .4s ease-out}
+.dv2-st-ic{display:inline-block;margin-right:3px;color:#10B981;font-weight:700}
+@media (prefers-reduced-motion:reduce){.save-indicator .si-ic,.tb-sync .tb-sync-dot,.dv2-st,.dv2-st-ic{animation:none!important}}
 .pj-tab-n{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:var(--amber-bg);color:var(--amber-text);font-size:11px;font-weight:700;line-height:18px}
 .pj-tab-n:empty{display:none}
 .pj-pipe-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -3708,10 +3717,14 @@ function setSyncStatus(state,detail,op){
   if(state==='ok')syncLastOkAt=new Date();
   if(state==='err')syncErrInfo={detail:String(detail||''),at:new Date(),op:['load','conflict','unsent'].includes(op)?op:'push'};
   const isErr=state==='err';
+  // 直前が「同期中」で今回「同期済み」になったときだけ、完了の動きを一度出す（Issue #5・04/11）
+  dv2SyncJustOk=state==='ok'&&dv2SyncState==='sync';
+  clearTimeout(setSyncStatus.timer);
+  if(dv2SyncJustOk)setSyncStatus.timer=setTimeout(()=>{dv2SyncJustOk=false;document.querySelectorAll('.just-ok').forEach(e=>e.classList.remove('just-ok'));if(typeof renderDv2HelloSub==='function')renderDv2HelloSub();},1500);
   inds.forEach(ind=>{
     if(!ind)return;
-    ind.className='save-indicator '+m.cls;
-    ind.innerHTML=m.icon+' <span class="si-text">'+m.short+'</span>';
+    ind.className='save-indicator '+m.cls+(dv2SyncJustOk?' just-ok':'');
+    ind.innerHTML='<span class="si-ic">'+m.icon+'</span> <span class="si-text">'+m.short+'</span>';
     ind.title=m.long+(detail?'\n'+detail:'');
     syncErrTapable(ind,isErr);
   });
@@ -3719,7 +3732,7 @@ function setSyncStatus(state,detail,op){
   if(txt)txt.textContent=m.long+(detail?'（'+detail+'）':'');
   const tbs=document.getElementById('tb-sync');
   if(tbs){
-    tbs.className='tb-sync tb-new is-'+(state in map?state:'off');
+    tbs.className='tb-sync tb-new is-'+(state in map?state:'off')+(dv2SyncJustOk?' just-ok':'');
     tbs.setAttribute('aria-label',m.short);tbs.title=m.long+(detail?'\n'+detail:'');
     tbs.querySelector('.tb-sync-t').textContent=state==='err'?'同期エラー':'';
     syncErrTapable(tbs,isErr);
@@ -3728,6 +3741,7 @@ function setSyncStatus(state,detail,op){
   dv2SyncState=state;
   if(typeof renderDv2HelloSub==='function')renderDv2HelloSub();
 }
+let dv2SyncJustOk=false;   // 同期が終わった直後（完了の動きを出す間だけ true）
 let dv2SyncState='off';   // 新ダッシュボードのあいさつ行に出す同期の状態（setSyncStatus と同じ判定）
 let syncLastOkAt=null;    // 最後に同期できた時刻
 let syncErrInfo=null;     // 最後の同期エラー {detail, at, op:'load'|'push'}
@@ -14894,7 +14908,7 @@ function renderDv2HelloSub(){
   const st={ok:'同期済み',sync:'同期中',err:'同期エラー',off:'ローカル保存'}[dv2SyncState]||'ローカル保存';
   el.innerHTML=`${d.getMonth()+1}月${d.getDate()}日（${w}）・`+(dv2SyncState==='err'
     ?`<button type="button" class="sync-tap is-err" onclick="openSyncErr()" aria-label="同期エラーの理由を見る">${st}</button>`
-    :`<span>${st}</span>`);
+    :`<span class="dv2-st st-${dv2SyncState}${dv2SyncJustOk?' just-ok':''}">${dv2SyncJustOk?'<span class="dv2-st-ic" aria-hidden="true">✓</span>':''}${st}</span>`);
 }
 // スクロールしてあいさつ行が見えなくなったら、上部バーに小さな「○月 ▾」のチップを出す（押すと既存の月の選択を開く）
 function dv2OpenMonth(){
