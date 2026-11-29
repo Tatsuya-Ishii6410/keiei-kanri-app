@@ -284,6 +284,9 @@ const SCENARIO = String.raw`(async () => {
     pendingDraftYm = ym;
     createInvoiceDraftsNow();
     ok(S.quotes.some(q => docStatusOf(q) === 'draft'), '下書きができない（' + ym + '）');
+    // Issue #5：完了の知らせは alert ではなく、画面上部のトースト（文言は同じ）
+    const tt = document.getElementById('app-toast');
+    ok(tt && tt.classList.contains('show') && /請求書を下書きで作成しました/.test(tt.textContent) && getComputedStyle(tt).top !== 'auto' && getComputedStyle(tt).bottom !== '16px', '完了の知らせがトーストに出ない：' + (tt ? tt.textContent : 'なし'));
   });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');

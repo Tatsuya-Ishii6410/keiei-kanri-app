@@ -605,9 +605,10 @@ body.bs-nav2 .content :is(.page,.section-header,.card,.report-card,.tab-group){s
 .inv-pend-head{display:flex;flex-direction:column;gap:2px;font-size:13px}
 .inv-pend-head span{font-size:12px}
 .inv-pend-head .btn{align-self:flex-start;margin-top:6px;min-height:40px}
-.app-toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translate(-50%,20px);max-width:calc(100% - 32px);z-index:4000;
+.app-toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-20px);white-space:pre-line;max-width:calc(100% - 32px);z-index:4000;
   background:#17233D;color:#fff;font-size:13px;line-height:1.5;padding:10px 14px;border-radius:12px;box-shadow:0 6px 20px rgba(23,35,61,.25);opacity:0;pointer-events:none;transition:opacity 200ms ease,transform 200ms ease}
 .app-toast.show{opacity:1;transform:translate(-50%,0)}
+body.bs-nav2 .app-toast{top:calc(60px + env(safe-area-inset-top))}   /* 固定ナビの下に出す（モーダルのボタン行と重ならないよう上部。Issue #5） */
 @media (prefers-reduced-motion:reduce){.app-toast{transition:none}}
 /* ===== UI改修の共通部品（uc-）：ヒーロー／KPI 2列／明細の行／進捗行／バッジ／差額（docs/ui-revamp.md） ===== */
 /* 色は指示書の「共通ビジュアル」＝ .ui-scope の --ui-* を使う（無い所では括弧内の同じ値）。角丸16px・淡い影 */
@@ -4676,7 +4677,7 @@ async function backupNow(){
       ?{lastAt:r.at,lastFile:r.name,lastError:'',lastErrorAt:''}
       :{lastError:r.error,lastErrorAt:r.at});
     saveLocal();
-    alert(r.ok?`💾 バックアップしました（${r.name}）`+(r.trashed?`\n古いバックアップ${r.trashed}件をゴミ箱へ移しました`:'')
+    (r.ok?showToast:alert)(r.ok?`💾 バックアップしました（${r.name}）`+(r.trashed?`\n古いバックアップ${r.trashed}件をゴミ箱へ移しました`:'')
       :'バックアップに失敗しました。\n'+r.error);
   }catch(e){
     alert('バックアップを実行できませんでした。\n'+e.message+'\n（GASを新しいバージョンでデプロイし直したか確認してください）');
@@ -5804,9 +5805,9 @@ function saveInvoiceEdit(){
   closeModal('modal-create-quote');
   setQuoteEditMode(null);
   renderQuotes();refreshAll();
-  if(wasIssued)alert(`訂正しました（${invoiceDisplayNo(q)}）。訂正前の内容は「履歴」で見られます。`
+  if(wasIssued)showToast(`訂正しました（${invoiceDisplayNo(q)}）。訂正前の内容は「履歴」で見られます。`
     +(synced?`\n入金予定 ${synced}件の金額を更新しました。`:''));
-  else if(synced)alert(`入金予定 ${synced}件の金額を更新しました。`);
+  else if(synced)showToast(`入金予定 ${synced}件の金額を更新しました。`);
 }
 
 // 下書きを発行済みにする。紐づく請求レコードを請求済にし、入金予定を作る（一括請求書と同じ）
@@ -5827,7 +5828,7 @@ function issueDraftInvoice(id){
     if(b.invoiceStatus==='invoiced'&&addPlannedInForBilling(b))planned++;
   });
   saveState();renderQuotes();refreshAll();
-  alert(`発行しました（請求書番号 ${q.id}）`+(planned?`\n${planned}件をCF管理の入金予定として登録しました`:''));
+  showToast(`発行しました（請求書番号 ${q.id}）`+(planned?`\n${planned}件をCF管理の入金予定として登録しました`:''));
   currentQuoteData=q;showPreviewModal();
 }
 
@@ -5856,7 +5857,7 @@ function confirmCancelInvoice(){
   }
   cancelQuoteId=null;
   saveState();closeModal('modal-invoice-cancel');renderQuotes();refreshAll();
-  alert('取消にしました'+(reverted?`（請求レコード ${reverted}件を未請求に戻し、入金予定を削除しました）`:''));
+  showToast('取消にしました'+(reverted?`（請求レコード ${reverted}件を未請求に戻し、入金予定を削除しました）`:''));
 }
 
 // 履歴の値を読める形に
@@ -5935,7 +5936,7 @@ function createInvoiceDraftsNow(){
   saveState();
   closeModal('modal-invoice-drafts');
   refreshAll();
-  alert(`${made.length}件の請求書を下書きで作成しました。\n見積・請求ページの請求書タブで内容を確認し、「発行」してください。`);
+  showToast(`${made.length}件の請求書を下書きで作成しました。\n見積・請求ページの請求書タブで内容を確認し、「発行」してください。`);
 }
 
 function skipInvoiceDraftsToday(){
@@ -6286,11 +6287,11 @@ function finishReceipts(){
   const total=rcQueue.length;
   rcQueue=[];rcIndex=0;
   if(inbox){
-    alert(`取込待ちから ${done}件を登録しました`+(skipped?`（${skipped}件は処理済みへスキップ）`:''));
+    showToast(`取込待ちから ${done}件を登録しました`+(skipped?`（${skipped}件は処理済みへスキップ）`:''));
     openInboxList();
     return;
   }
-  if(done||total)alert(`領収書から ${done}件を経費として登録しました`+(total-done?`（${total-done}件はスキップ）`:''));
+  if(done||total)showToast(`領収書から ${done}件を経費として登録しました`+(total-done?`（${total-done}件はスキップ）`:''));
 }
 
 function closeReceiptModal(){
@@ -7182,7 +7183,7 @@ function confirmPlanned(){
     }else settlePayRow(l,date,amount,'振込済み（'+date+'）');
     planConfirmId=null;
     saveState();closeModal('modal-plan-confirm');refreshAll();
-    alert(link?`✓ 既存の出金（${link.date}・${fmt(link.amount)}）を、この精算の振込として紐付けました`:`✓ 振込済みにしました（${date}）`);
+    showToast(link?`✓ 既存の出金（${link.date}・${fmt(link.amount)}）を、この精算の振込として紐付けました`:`✓ 振込済みにしました（${date}）`);
     return;
   }
 
@@ -7197,7 +7198,7 @@ function confirmPlanned(){
   }
   planConfirmId=null;
   saveState();closeModal('modal-plan-confirm');refreshAll();
-  alert(`✓ 実績に変換しました（${date}）`);
+  showToast(`✓ 実績に変換しました（${date}）`);
 }
 
 /* ---- 前月の請求済み案件から入金予定を作る ---- */
@@ -7251,7 +7252,7 @@ function createPlannedFromInvoiced(){
     });
   });
   saveState();refreshAll();
-  alert(`${rows.length}件を入金予定として追加しました`);
+  showToast(`${rows.length}件を入金予定として追加しました`);
 }
 
 // 案件を請求済みにしたときに入金予定を作る（重複はスキップ）
@@ -8844,7 +8845,7 @@ function createSettlement(){
     settlementMonth:ym
   });
   saveState();closeModal('modal-settle');renderTravelLedger();refreshAll();
-  alert(`✓ ${desc}（${fmt(total)}）を ${date} の出金予定として登録しました`);
+  showToast(`✓ ${desc}（${fmt(total)}）を ${date} の出金予定として登録しました`);
 }
 
 // 交通費は口座残高に含めないので、別枠で金額と精算状況を出す
@@ -10208,7 +10209,7 @@ function applyBulkStatus(){
       if(cfg.to==='invoiced'&&addPlannedInForBilling(b))planned++;
     });
     saveState();closeModal('modal-bulk-status');refreshAll();
-    alert(targets.length+'件のステータスを変更しました（'+cfg.label+'）'
+    showToast(targets.length+'件のステータスを変更しました（'+cfg.label+'）'
       +(planned>0?`\n（${planned}件をCF管理の入金予定として登録しました）`:'')+skipNote);
     return;
   }
@@ -10241,7 +10242,7 @@ function applyBulkStatus(){
     }
   });
   saveState();closeModal('modal-bulk-status');refreshAll();
-  alert(targets.length+'件のステータスを変更しました（'+cfg.label+'）'
+  showToast(targets.length+'件のステータスを変更しました（'+cfg.label+'）'
     +(added>0?`\n（${added}件を収支に登録しました）`:'')
     +(removed>0?`\n入金予定${removed}件を自動削除しました。`:'')+skipNote);
 }
@@ -10528,7 +10529,7 @@ function showToast(msg){
   let t=document.getElementById('app-toast');
   if(!t){t=document.createElement('div');t.id='app-toast';t.className='app-toast';t.setAttribute('role','status');t.setAttribute('aria-live','polite');document.body.appendChild(t);}
   t.textContent=msg;t.classList.add('show');
-  clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.remove('show'),4000);
+  clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>t.classList.remove('show'),String(msg).length>40||String(msg).indexOf('\n')>=0?6500:4000);
 }
 async function confirmInvPending(i){
   const it=invPending[i];if(!it)return;
@@ -10805,7 +10806,7 @@ function saveBilling(){
   editBillingId=null;
   saveState();closeModal('modal-billing');refreshAll();
   if(planned){
-    alert(`入金予定を登録しました（${b.expectedPayDate||nextMonthEndOf(b.billingMonth)}／${fmt(grossAmount(b.amount))}）`);
+    showToast(`入金予定を登録しました（${b.expectedPayDate||nextMonthEndOf(b.billingMonth)}／${fmt(grossAmount(b.amount))}）`);
   }
 }
 
@@ -13194,7 +13195,7 @@ function createBulkInvoices(){
 
   saveState();
   closeModal('modal-bulk-invoice');
-  alert(groups.length+'件の請求書を作成しました'
+  showToast(groups.length+'件の請求書を作成しました'
     +(planned>0?`\n（${planned}件をCF管理の入金予定として登録しました）`:''));
   showPage('quotes',document.querySelectorAll('.nav-btn')[2]);
 }
@@ -13709,7 +13710,7 @@ function importData(event){
       const parsed=JSON.parse(e.target.result);
       if(!confirm('現在のデータを上書きしてインポートしますか？（スプレッドシートも上書きされます）'))return;
       S=mergeState(parsed);
-      saveState();alert('インポートが完了しました。');refreshAll();
+      saveState();showToast('インポートが完了しました。');refreshAll();
     }catch(err){alert('インポートに失敗しました。');}
     event.target.value='';
   };
@@ -13721,7 +13722,7 @@ function confirmClearData(){
   try{localStorage.removeItem(STORAGE_KEY);}catch(e){}
   S=JSON.parse(JSON.stringify(defaultState));
   saveState();
-  alert('データをリセットしました。');refreshAll();
+  showToast('データをリセットしました。');refreshAll();
 }
 
 /* ===== 銀行明細CSV取込（GMOあおぞらネット銀行） =======================
@@ -15733,7 +15734,7 @@ function bankRegister(){
   });
   S.bank.lastCsvImportDate=localToday();
   saveState();
-  alert(rows.length+'件を収支に登録しました'
+  showToast(rows.length+'件を収支に登録しました'
     +(matched>0?`\n（${matched}件を案件の入金として突合しました）`:'')
     +(planned>0?`\n（${planned}件は出金予定を実績にしました）`:'')
     +(removed>0?`\n入金予定${removed}件を自動削除しました。`:''));
