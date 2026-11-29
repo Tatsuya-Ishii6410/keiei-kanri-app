@@ -863,6 +863,13 @@ body.bs-docview{overflow:hidden}
 #rc-body .actions-row{position:sticky;bottom:0;z-index:2;margin-top:12px;padding:8px 0 calc(8px + env(safe-area-inset-bottom));background:var(--bg-primary);border-top:1px solid var(--border)}
 #rc-body .actions-row .btn{min-height:44px}
 #modal-receipt .mf-body{scroll-padding-bottom:84px;padding-bottom:0}
+/* スマホ幅のボトムシート（Issue #5・15）：3層に組み替え済みのモーダル（.mf-modal）だけ、下から出るシートにする。旅費入力（.te-modal）など3層でないものは中央のまま。上端の丸み・下からの滑りのみ */
+@keyframes sheet-up{from{transform:translateY(28px);opacity:.6}to{transform:none;opacity:1}}
+@media (max-width:768px){
+  .modal-overlay.mf-overlay{align-items:flex-end;padding:0}
+  .modal-overlay.mf-overlay .modal.mf-modal{max-width:none;border-radius:16px 16px 0 0;max-height:calc(100dvh - 24px - env(safe-area-inset-top));animation:sheet-up .22s ease-out}
+}
+@media (prefers-reduced-motion:reduce){.modal-overlay.mf-overlay .modal.mf-modal{animation:none}}
 .te-modal #te-result:empty,.te-modal .te-under:empty,.te-modal #te-purpose-hint:empty{display:none}
 .te-modal #te-result{margin:0 0 10px}
 .te-modal .te-under{margin:-6px 0 10px}

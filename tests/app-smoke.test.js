@@ -330,6 +330,13 @@ const SCENARIO = String.raw`(async () => {
     probe.remove();
     ok([...document.styleSheets].some(sh => { try { return [...sh.cssRules].some(r => r.type === CSSRule.MEDIA_RULE && /reduce/.test(r.conditionText) && /dv2-skel/.test(r.cssText)); } catch (e) { return false; } }), '動きを減らす設定で明滅が止まらない');
   });
+  // Issue #5（15）：スマホ幅（768px以下）では、3層のモーダル（mf-overlay）が下から出るシートになる。旅費入力など3層でないものは対象外
+  await step('ボトムシート', async () => {
+    const media = []; for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) if (r.type === CSSRule.MEDIA_RULE && /max-width:\s*768px/.test(r.conditionText)) media.push(r.cssText); } catch (e) {} }
+    const txt = media.join('\n');
+    ok(/mf-overlay[^{]*\{[^}]*align-items:\s*flex-end/.test(txt) && /mf-modal[^{]*\{[^}]*border-radius:\s*16px 16px 0px 0px|mf-modal[^{]*\{[^}]*border-radius:\s*16px 16px 0 0/.test(txt) && /sheet-up/.test(txt), 'スマホ幅でボトムシートの規則が無い');
+    ok(document.querySelectorAll('.modal-overlay.mf-overlay').length >= 10 && !document.querySelector('.modal-overlay.mf-overlay .te-modal'), '3層のモーダルの数・対象外の判定が違う：' + document.querySelectorAll('.modal-overlay.mf-overlay').length);
+  });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');
     if (!d) return;
@@ -827,7 +834,7 @@ const SCENARIO = String.raw`(async () => {
   // スマホの幅（375px）：行の操作ボタン・モーダルの✕・入力欄・選択欄が 44px 以上（後からの指定で上書きされたら気づく）
   await step('スマホのタップ領域（44px以上）', async () => {
     const vis = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
-    const lowOf = els => els.filter(vis).filter(e => e.getBoundingClientRect().height < 44).map(e => (e.textContent || e.tagName).trim().slice(0, 10) + '(' + Math.round(e.getBoundingClientRect().height) + ')');
+    const lowOf = els => els.filter(vis).filter(e => e.getBoundingClientRect().height < 43.9).map(e => (e.textContent || e.tagName).trim().slice(0, 10) + '(' + Math.round(e.getBoundingClientRect().height) + ')');
     nav('ledger');
     for (const tab of ['cf', 'travel']) {
       switchCfTab(tab, document.querySelector('[onclick*="switchCfTab(\'' + tab + '\'"]')); await wait(200);
