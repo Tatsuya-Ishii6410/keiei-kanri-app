@@ -264,6 +264,17 @@ const SCENARIO = String.raw`(async () => {
       try { applyBulkStatus(); } finally { window.alert = al; closeModal('modal-bulk-status'); }
       ok(S.monthlyBillings.length === 1 && S.monthlyBillings[0].invoiceStatus === 'invoiced', '期間外の月にレコードが作られた／既存が変わった');
       ok(/契約期間外/.test(said), '対象外の知らせが出ない：' + said);
+      // 消せる：データチェックの「期間外の請求レコード」。削除ボタンは未請求・請求書番号なし・入金なしだけ。確認ダイアログつき
+      S.monthlyBillings = [rec(31, 9401, nowAbs - 1, 'paid'), rec(32, 9401, nowAbs, 'uninvoiced'), rec(33, 9401, nowAbs + 2, 'invoiced', { invoiceId: 'INV-7' })];
+      openProjectAudit();
+      const pa = document.getElementById('pa-body'), delBtns = [...pa.querySelectorAll('button')].filter(b => /deleteStaleBilling/.test(b.getAttribute('onclick') || ''));
+      ok(delBtns.length === 1 && /deleteStaleBilling\(32\)/.test(delBtns[0].getAttribute('onclick')), '削除ボタンが未請求の期間外だけに付かない：' + delBtns.length);
+      const cf = window.confirm; let asked = 0; window.confirm = () => { asked++; return false; };
+      deleteStaleBilling(32); ok(asked === 1 && S.monthlyBillings.length === 3, '確認でキャンセルしても削除された');
+      window.confirm = () => { asked++; return true; };
+      deleteStaleBilling(33); ok(S.monthlyBillings.length === 3, '請求済みの期間外が削除された');
+      deleteStaleBilling(32); window.confirm = cf; closeModal('modal-project-audit');
+      ok(!S.monthlyBillings.some(b => b.id === 32) && S.monthlyBillings.some(b => b.id === 33) && S.monthlyBillings.some(b => b.id === 31), '期間外の未請求だけが削除されない');
       ok(!staleBilling(rec(5, 9401, nowAbs, 'invoiced'), p)&& !staleBilling(rec(6, 9401, nowAbs, 'paid'), p) && !staleBilling(rec(7, 9401, nowAbs, 'uninvoiced', { invoiceId: 'INV-1' }), p) && !staleBilling(rec(8, 9401, nowAbs - 1, 'uninvoiced'), p), '除いてはいけないレコードが除かれる');
     } finally { S.projects = keep; S.monthlyBillings = keepB; renderProjects(); }
   });

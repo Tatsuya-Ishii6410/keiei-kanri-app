@@ -5315,6 +5315,15 @@ function projectAuditData(){
   });
   return{nowAbs,outRange,noEnd,endedOpen,oldRecurring,newRecurring:recurringSalesOfMonth(mi,nowAbs)};
 }
+// データチェックから、期間外の未請求レコード（未請求・請求書番号なし・入金なし）を削除する。通常の保存・同期の流れに乗せる（Issue #4）
+function deleteStaleBilling(id){
+  const b=billingList().find(x=>x.id===id);
+  if(!b||!staleBilling(b))return;
+  const p=S.projects.find(x=>x.id===b.projectId);
+  if(!confirm(`期間外の請求レコードを削除します。\n${p?p.name:'（案件なし）'}・${b.billingMonth}・${fmt(parseInt(b.amount)||0)}（未請求）\nよろしいですか？`))return;
+  S.monthlyBillings=S.monthlyBillings.filter(x=>x.id!==id);
+  saveState();refreshAll();openProjectAudit();
+}
 function openProjectAudit(){
   const A=projectAuditData();
   const stLabel={uninvoiced:'未請求',invoiced:'請求済',paid:'入金済',paid_manual:'入金済（手動）'};
@@ -5324,7 +5333,7 @@ function openProjectAudit(){
     <div class="pa-note">${note}</div>${rows.length?`<ul class="pa-list">${rows.join('')}</ul>`:'<div class="pa-none">該当なし</div>'}</section>`;
   document.getElementById('pa-body').innerHTML=
     sec('期間外の請求レコード','案件の契約期間に入らない月のレコード。売上には入っていません（一括請求書などで作られた可能性があります）',
-      A.outRange.map(x=>`<li><div>${name(x.p)}</div><div class="pa-meta">${ymJ(x.b.billingMonth)}・${fmt(parseInt(x.b.amount)||0)}・${stLabel[x.b.invoiceStatus]||escAttr(x.b.invoiceStatus||'－')}</div></li>`))
+      A.outRange.map(x=>`<li><div>${name(x.p)}</div><div class="pa-meta">${ymJ(x.b.billingMonth)}・${fmt(parseInt(x.b.amount)||0)}・${stLabel[x.b.invoiceStatus]||escAttr(x.b.invoiceStatus||'－')}${staleBilling(x.b,x.p)?` <button class="btn sm" onclick="deleteStaleBilling(${x.b.id})">削除</button>`:''}</div></li>`))
     +sec('終了日が未設定の月次・年次の案件','売上は開始月のみ。続いている契約なら、案件の終了日を入れてください',
       A.noEnd.map(p=>`<li><div>${name(p)}</div><div class="pa-meta">開始 ${escAttr(p.start||'－')}・${fmt(p.amount||0)}${p.contract==='annual'?'/年':'/月'}・${escAttr(p.status)}</div></li>`))
     +sec('終了済みで、未請求が残る案件','今月より前に契約期間が終わった案件のうち、未請求の請求レコードがあるもの',
