@@ -10175,7 +10175,12 @@ function applyBulkStatus(){
   const mi=bulkStatusMonth();
   const mode=bulkStatusMode();
   const cfg=BULK_STATUS_MODES[mode];
-  const targets=S.projects.filter(p=>ids.indexOf(p.id)>=0);
+  // 期間外で、選んだ月のレコードも無い案件は対象外（レコードを新しく作らない。Issue #4）
+  const absSel=monthYear(mi)*12+mi,ymSel=billingYm(mi);
+  const targets=S.projects.filter(p=>ids.indexOf(p.id)>=0&&(findBilling(p.id,ymSel)||projectInMonth(projectMonthRange(p),absSel)));
+  const skipped=ids.length-targets.length;
+  const skipNote=skipped>0?`\n（${skipped}件は契約期間外で、${mi+1}月の請求レコードも無いため対象外です）`:'';
+  if(targets.length===0){alert('対象の案件がありません'+skipNote);return;}
 
   // 請求済に戻す・取り消すだけのパターン
   if(!cfg.payment){
@@ -10195,7 +10200,7 @@ function applyBulkStatus(){
     });
     saveState();closeModal('modal-bulk-status');refreshAll();
     alert(targets.length+'件のステータスを変更しました（'+cfg.label+'）'
-      +(planned>0?`\n（${planned}件をCF管理の入金予定として登録しました）`:''));
+      +(planned>0?`\n（${planned}件をCF管理の入金予定として登録しました）`:'')+skipNote);
     return;
   }
 
@@ -10229,7 +10234,7 @@ function applyBulkStatus(){
   saveState();closeModal('modal-bulk-status');refreshAll();
   alert(targets.length+'件のステータスを変更しました（'+cfg.label+'）'
     +(added>0?`\n（${added}件を収支に登録しました）`:'')
-    +(removed>0?`\n入金予定${removed}件を自動削除しました。`:''));
+    +(removed>0?`\n入金予定${removed}件を自動削除しました。`:'')+skipNote);
 }
 
 /* ===== ドライブの請求書フォルダと同期 ================================
@@ -10522,6 +10527,8 @@ async function confirmInvPending(i){
   if(!v){alert('付ける案件を選んでください');return;}
   const proj=v==='none'?null:S.projects.find(x=>x.id===parseInt(v));
   if(v!=='none'&&!proj){alert('案件が見つかりません');return;}
+  // 手動で選んだ案件が、その請求月の契約期間外のとき（レコードも無い）は確認する。実在のPDFが根拠なので、「はい」ならレコードを作る（Issue #4）
+  if(proj&&ymToAbs(it.ym)!==null&&!projectCoversAbs(proj,ymToAbs(it.ym))&&!findBilling(proj.id,it.ym)&&!confirm(`契約期間外です。それでも紐づけますか。\n（${proj.name}・請求月 ${it.ym}）`))return;
   const cnt=invSyncCounters();
   await invSyncApply(it,proj,cnt,{updateAmount:false});
   invPending.splice(i,1);
@@ -10860,6 +10867,12 @@ function nextMonthEndOf(ym){
   return y+'-'+String(m+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
 
+// 期間外で、その月のレコードも無いときは作らず null を返す（ユーザーが月を選ぶ操作・入金の突合用。Issue #4）
+function ensureBillingInRange(p,ym){
+  const a=ymToAbs(ym);
+  if(!findBilling(p.id,ym)&&(a===null||!projectCoversAbs(p,a)))return null;
+  return ensureBilling(p,ym);
+}
 // 案件のその月のレコード（無ければ作る）
 function ensureBilling(p,ym){
   let b=findBilling(p.id,ym);
@@ -15698,10 +15711,12 @@ function bankRegister(){
       if(p){
         markProjectPaid(p,r.date,r.amount);entry.projectId=p.id;matched++;
         if(r.matchYm){
-          const b=ensureBilling(p,r.matchYm);
-          b.invoiceStatus='paid';b.paidDate=r.date;b.paidAmount=r.amount;
-          // 実績に置き換わるので、その月の入金予定は消す
-          removed+=removePlannedInForBilling(p.id,r.matchYm);
+          const b=ensureBillingInRange(p,r.matchYm);   // 期間外でレコードも無い月は作らない（収支の行と案件の紐づけだけ行う）
+          if(b){
+            b.invoiceStatus='paid';b.paidDate=r.date;b.paidAmount=r.amount;
+            // 実績に置き換わるので、その月の入金予定は消す
+            removed+=removePlannedInForBilling(p.id,r.matchYm);
+          }
         }
       }
     }
