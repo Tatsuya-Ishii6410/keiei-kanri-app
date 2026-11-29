@@ -10613,6 +10613,12 @@ function billingsOf(projectId){
     .sort((a,b)=>String(a.billingMonth).localeCompare(String(b.billingMonth)));
 }
 
+// 期間外の未請求レコード（契約期間に入らない月・未請求・請求書番号なし・入金なし）。表示・状態の判定から除く（レコードは残す。データチェックで削除できる。Issue #4）
+function staleBilling(b,p){
+  if(!b||b.invoiceStatus!=='uninvoiced'||b.invoiceId||b.paidDate)return false;
+  const pr=p||S.projects.find(x=>x.id===b.projectId),a=ymToAbs(b.billingMonth);
+  return !!pr&&a!==null&&!projectCoversAbs(pr,a);
+}
 // 対象月（YYYY-MM）の請求レコード。無ければ null
 function getBillingForMonth(projectId,billingMonth){
   return billingList().find(b=>b.projectId===projectId&&b.billingMonth===billingMonth)||null;
@@ -10693,7 +10699,7 @@ function billingAmountAt(p,abs,fallback){
 // レコードがある案件はその内容から、無ければ案件の値をそのまま使う（後方互換）
 function invoiceStatusOf(p){
   if(!p)return'uninvoiced';
-  const list=billingsOf(p.id);
+  const list=billingsOf(p.id).filter(b=>!staleBilling(b,p));   // 期間外の未請求は状態の根拠にしない
   if(list.length===0){
     return INVOICE_STATES[p.invoiceStatus]?p.invoiceStatus:'uninvoiced';
   }
@@ -10712,7 +10718,7 @@ function toggleBillingRows(projectId){
 
 function billingRowsHtml(p,colspan){
   if(!expandedProjects[p.id])return'';
-  const list=billingsOf(p.id);
+  const list=billingsOf(p.id).filter(b=>!staleBilling(b,p));
   const body=list.length===0
     ?'<div class="empty-state">月次請求レコードがありません。</div>'
     :'<div class="table-wrap"><table><thead><tr>'
@@ -11029,6 +11035,7 @@ function matchProjectByPayment(amount,date){
     if(p.status==='失注')return;
     // その月のレコードがあればその月の状態、無ければ案件の状態で判定する
     const b=getBillingForMonth(p.id,ym);
+    if(b&&staleBilling(b,p))return;   // 期間外の未請求レコードは候補にしない
     const st=b?b.invoiceStatus:invoiceStatusOf(p);
     if(st!=='uninvoiced'&&st!=='invoiced')return;
     const gross=grossAmount(billingAmountForMonth(p,ym));
@@ -11451,7 +11458,7 @@ function ledgerSalesAbs(abs){
 function expectedPayDatesOfAbs(abs){
   const ym=absToYm(abs);
   const dates=billingList()
-    .filter(b=>b.billingMonth===ym&&b.expectedPayDate)
+    .filter(b=>b.billingMonth===ym&&b.expectedPayDate&&!staleBilling(b))
     .map(b=>b.expectedPayDate);
   const uniq=dates.filter((d,i)=>dates.indexOf(d)===i).sort();
   return uniq.length?uniq.join('<br>'):'<span style="color:var(--text-muted)">-</span>';
@@ -11460,7 +11467,7 @@ function expectedPayDatesOfAbs(abs){
 // その月の請求レコードの状況を短くまとめる
 function billingSummaryOfAbs(abs){
   const ym=absToYm(abs);
-  const rows=billingList().filter(b=>b.billingMonth===ym);
+  const rows=billingList().filter(b=>b.billingMonth===ym&&!staleBilling(b));
   if(rows.length===0)return'<span style="color:var(--text-muted)">-</span>';
   const n=st=>rows.filter(b=>b.invoiceStatus===st).length;
   const paid=n('paid')+n('paid_manual');
@@ -12156,7 +12163,7 @@ function projectRowHtml(p,st){
 // カードを開いたときの月次請求レコード（縦並びリスト）
 function billingCardsHtml(p){
   if(!expandedProjects[p.id])return'';
-  const list=billingsOf(p.id);
+  const list=billingsOf(p.id).filter(b=>!staleBilling(b,p));
   if(list.length===0)return`<div class="mob-billing">${mobEmpty('月次請求レコードがありません。')}</div>`;
   return'<div class="mob-billing">'
     +list.map(b=>{
@@ -13015,7 +13022,7 @@ function bulkInvoiceExcluded(){
   const mi=parseInt(document.getElementById('bulk-month').value)||0;
   const abs=billingYear()*12+mi,ym=bulkInvoiceYm(mi);
   return S.projects.filter(p=>(p.status==='進行中'||p.status==='完了')
-    &&(projectHasMonth(p,mi)||getBillingForMonth(p.id,ym))&&!projectInMonth(projectMonthRange(p),abs)).length;
+    &&(projectHasMonth(p,mi)||(getBillingForMonth(p.id,ym)&&!staleBilling(getBillingForMonth(p.id,ym),p)))&&!projectInMonth(projectMonthRange(p),abs)).length;
 }
 function outOfRangeNote(n){return n?`<div class="pj-out-note">期間外の案件 ${n}件は対象外（契約期間を年＋月で判定）</div>`:'';}
 

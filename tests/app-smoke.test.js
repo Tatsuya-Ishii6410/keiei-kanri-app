@@ -232,6 +232,25 @@ const SCENARIO = String.raw`(async () => {
       }
     } finally { S.projects = keep; S.monthlyBillings = keepB; const cb = document.getElementById('project-show-ended'); if (cb) cb.checked = false; change('project-month', String(m)); renderProjects(); }
   });
+  // Issue #4：契約期間外の未請求レコードは、状態・請求状況・入金予定日・突合候補から除く（レコードは残す）。請求済み・入金済みの期間外は除かない
+  await step('期間外の請求レコード（Issue #4）', async () => {
+    const keep = S.projects, keepB = S.monthlyBillings, d = new Date(), nowAbs = d.getFullYear() * 12 + d.getMonth();
+    const day = (k) => { const x = new Date(d.getFullYear(), d.getMonth() + k, 1); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-01'; };
+    const rec = (id, pid, abs, st, extra) => Object.assign({ id, projectId: pid, billingMonth: absToYm(abs), amount: 80000, invoiceStatus: st, invoiceId: null, paidDate: null, paidAmount: null, expectedPayDate: null, note: '' }, extra || {});
+    try {
+      S.projects = [{ id: 9401, name: 'ISSUE4-期間終了', client: 'Q', status: '完了', contract: 'monthly', amount: 80000, start: day(-3), end: day(-1), invoiceStatus: 'uninvoiced' }];
+      S.monthlyBillings = [rec(1, 9401, nowAbs - 3, 'paid'), rec(2, 9401, nowAbs - 2, 'paid'), rec(3, 9401, nowAbs - 1, 'paid')];
+      const p = S.projects[0];
+      ok(invoiceStatusOf(p) === 'paid', '前提：期間内が全部入金済みなら入金済み');
+      S.monthlyBillings.push(rec(4, 9401, nowAbs, 'uninvoiced', { expectedPayDate: '2099-01-31' }));   // 期間外（今月）の未請求
+      ok(staleBilling(S.monthlyBillings[3], p), '期間外の未請求が判定されない');
+      ok(invoiceStatusOf(p) === 'paid', '期間外の未請求が案件の請求状態に影響する：' + invoiceStatusOf(p));
+      ok(!/未請求/.test(billingSummaryOfAbs(nowAbs)) && !/2099/.test(expectedPayDatesOfAbs(nowAbs)), '期間外の未請求が案件予実の請求状況・入金予定日に出る');
+      ok(S.monthlyBillings.length === 4, 'レコードは残す');
+      // 除かないもの：期間外でも請求済み・入金済み・請求書番号あり、期間内の未請求
+      ok(!staleBilling(rec(5, 9401, nowAbs, 'invoiced'), p) && !staleBilling(rec(6, 9401, nowAbs, 'paid'), p) && !staleBilling(rec(7, 9401, nowAbs, 'uninvoiced', { invoiceId: 'INV-1' }), p) && !staleBilling(rec(8, 9401, nowAbs - 1, 'uninvoiced'), p), '除いてはいけないレコードが除かれる');
+    } finally { S.projects = keep; S.monthlyBillings = keepB; renderProjects(); }
+  });
   await step('請求書の下書き作成', async () => {
     syncMonthlyBillings();
     const ym = localToday().slice(0, 7);
