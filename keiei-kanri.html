@@ -610,6 +610,10 @@ body.bs-nav2 .content :is(.page,.section-header,.card,.report-card,.tab-group){s
 .app-toast.show{opacity:1;transform:translate(-50%,0)}
 body.bs-nav2 .app-toast{top:calc(60px + env(safe-area-inset-top))}   /* 固定ナビの下に出す（モーダルのボタン行と重ならないよう上部。Issue #5） */
 @media (prefers-reduced-motion:reduce){.app-toast{transition:none}}
+/* ボタンの押した沈み（Issue #5・01）：.btn と同じ。押している間だけ少し縮む。動きを減らす設定では無効 */
+.tb-icon,.tb-chip,.login-btn,.tab,.nav-btn,.dv2-menu button,.lt-menu [role=menuitem]{transition:transform .12s ease,background-color .12s ease,opacity .12s ease}
+.tb-icon:active:not(:disabled),.tb-chip:active:not(:disabled),.login-btn:active:not(:disabled),.tab:active:not(:disabled),.nav-btn:active:not(:disabled),.dv2-menu button:active:not(:disabled),.lt-menu [role=menuitem]:active:not(:disabled){transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){.btn:active,.tb-icon:active,.tb-chip:active,.login-btn:active,.tab:active,.nav-btn:active,.dv2-menu button:active,.lt-menu [role=menuitem]:active{transform:none}}
 /* ===== UI改修の共通部品（uc-）：ヒーロー／KPI 2列／明細の行／進捗行／バッジ／差額（docs/ui-revamp.md） ===== */
 /* 色は指示書の「共通ビジュアル」＝ .ui-scope の --ui-* を使う（無い所では括弧内の同じ値）。角丸16px・淡い影 */
 .uc-hero,.uc-kpi,.uc-rows{--uc-text:var(--ui-text,#17233D);--uc-muted:var(--ui-muted,#64748B);--uc-accent:var(--ui-accent,#3976F6);--uc-line:var(--ui-border-solid,#E3E7EF)}

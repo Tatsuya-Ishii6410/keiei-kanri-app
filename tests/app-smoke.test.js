@@ -288,6 +288,13 @@ const SCENARIO = String.raw`(async () => {
     const tt = document.getElementById('app-toast');
     ok(tt && tt.classList.contains('show') && /請求書を下書きで作成しました/.test(tt.textContent) && getComputedStyle(tt).top !== 'auto' && getComputedStyle(tt).bottom !== '16px', '完了の知らせがトーストに出ない：' + (tt ? tt.textContent : 'なし'));
   });
+  // Issue #5（01）：主要ボタンの押した沈み（CSSの規則があること。動きを減らす設定の無効化も）
+  await step('ボタンの押した沈み', async () => {
+    const rules = []; for (const sh of document.styleSheets) { try { for (const r of sh.cssRules) rules.push(r); } catch (e) {} }
+    const txt = rules.map(r => r.cssText).join('\n').replace(/"/g, '');
+    ['.tb-icon', '.tb-chip', '.login-btn', '.tab', '.nav-btn', '.dv2-menu button', '.lt-menu [role=menuitem]'].forEach(sel => ok(txt.includes(sel + ':active'), sel + ' に押した沈みが無い'));
+    ok(rules.some(r => r.type === CSSRule.MEDIA_RULE && /reduce/.test(r.conditionText) && /\.login-btn:active/.test(r.cssText)), '動きを減らす設定で沈みが無効にならない');
+  });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');
     if (!d) return;
