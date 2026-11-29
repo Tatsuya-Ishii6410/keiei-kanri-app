@@ -337,6 +337,15 @@ const SCENARIO = String.raw`(async () => {
     ok(/mf-overlay[^{]*\{[^}]*align-items:\s*flex-end/.test(txt) && /mf-modal[^{]*\{[^}]*border-radius:\s*16px 16px 0px 0px|mf-modal[^{]*\{[^}]*border-radius:\s*16px 16px 0 0/.test(txt) && /sheet-up/.test(txt), 'スマホ幅でボトムシートの規則が無い');
     ok(document.querySelectorAll('.modal-overlay.mf-overlay').length >= 10 && !document.querySelector('.modal-overlay.mf-overlay .te-modal'), '3層のモーダルの数・対象外の判定が違う：' + document.querySelectorAll('.modal-overlay.mf-overlay').length);
   });
+  // Issue #5（13）：ダッシュボードの「要対応」を、関係するナビ項目にバッジで出す（件数の無い種類は1）。0件なら出さない
+  await step('ナビの要対応バッジ', async () => {
+    const badge = page => { const b = [...document.querySelectorAll('.nav-btn')].find(x => (x.getAttribute('onclick') || '').includes("showPage('" + page + "'")); const n = b && b.querySelector('.nav-n'); return n ? n.textContent : ''; };
+    renderNavBadges([{ key: 'invoice', count: 3 }, { key: 'inbox', count: 2 }, { key: 'bank', count: null }, { key: 'overdue', count: 12 }, { key: 'backup', count: null }]);
+    ok(badge('quotes') === '3' && badge('csv') === '3' && badge('ledger') === '9+' && badge('settings') === '1' && badge('report') === '' && badge('projects') === '', 'ナビのバッジが違う：' + ['quotes', 'csv', 'ledger', 'settings', 'report', 'projects'].map(badge).join('/'));
+    ok(JSON.stringify(navBadgeCounts([{ key: 'close', count: 2 }, { key: 'unknown', count: 5 }])) === '{"report":2}', '対応づけが違う');
+    renderNavBadges([]); ok(!document.querySelector('.nav-n'), '0件でバッジが残る');
+    renderDashV2();
+  });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');
     if (!d) return;

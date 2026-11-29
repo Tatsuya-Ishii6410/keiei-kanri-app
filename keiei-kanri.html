@@ -621,6 +621,10 @@ body.bs-nav2 .content :is(.page,.section-header,.card,.report-card,.tab-group){s
 .tb-sync.just-ok .tb-sync-dot,.dv2-st.just-ok .dv2-st-ic{animation:uc-pop .4s ease-out}
 .dv2-st-ic{display:inline-block;margin-right:3px;color:#10B981;font-weight:700}
 @media (prefers-reduced-motion:reduce){.save-indicator .si-ic,.tb-sync .tb-sync-dot,.dv2-st,.dv2-st-ic{animation:none!important}}
+/* ナビの要対応バッジ（Issue #5・13）。数が変わったときだけ小さく跳ねる */
+.nav-n{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#DC2626;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;font-family:'Inter',sans-serif;flex:none}
+.nav-n.pop{animation:uc-pop .3s ease-out}
+@media (prefers-reduced-motion:reduce){.nav-n.pop{animation:none}}
 .pj-tab-n{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:var(--amber-bg);color:var(--amber-text);font-size:11px;font-weight:700;line-height:18px}
 .pj-tab-n:empty{display:none}
 .pj-pipe-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -15042,6 +15046,7 @@ function renderDashV2(){
   D.actions=actionItems({overdue:{count:D.od.length,total:D.overdueTotal},closeOpen:D.closeOpen,closeYmLabel:invYmJp(D.closeYm)+'分',
     invoice:{missing:D.missing,drafts:D.drafts,ymLabel:invYmJp(D.invYm)+'分'},inbox:D.inbox,backup:D.backup,bank:D.bank});
   const todo=D.actions.filter(a=>!a.done);
+  renderNavBadges(todo);
   document.getElementById('dv2-hello').textContent=dashGreeting(new Date().getHours());
   const n=document.getElementById('dv2-bell-n');
   n.textContent=todo.length?(todo.length>=10?'9+':String(todo.length)):'';n.style.display=todo.length?'':'none';
@@ -15176,6 +15181,25 @@ function dv2CountUp(root){
   });
 }
 
+/* ナビの要対応バッジ（Issue #5・13）：ダッシュボードの「要対応」（actionItems の未完了）を、関係するナビ項目へ。件数が無い種類（銀行明細・バックアップ）は1と数える
+   対応：入金遅延→CF管理／請求書の未作成→見積・請求／取込待ち・銀行明細→CSV取込／月次締めの未解決→月次レポート／バックアップ→設定 */
+const NAV_BADGE_PAGE={overdue:'ledger',invoice:'quotes',inbox:'csv',bank:'csv',close:'report',backup:'settings'};
+function navBadgeCounts(todo){
+  const c={};
+  (todo||[]).forEach(a=>{const pg=NAV_BADGE_PAGE[a.key];if(pg)c[pg]=(c[pg]||0)+(a.count===null||a.count===undefined?1:a.count);});
+  return c;
+}
+function renderNavBadges(todo){
+  const c=navBadgeCounts(todo);
+  document.querySelectorAll('.nav-btn').forEach(b=>{
+    const m=/showPage\('(\w+)'/.exec(b.getAttribute('onclick')||'');if(!m)return;
+    const n=c[m[1]]||0;let sp=b.querySelector('.nav-n');
+    if(!n){if(sp)sp.remove();return;}
+    if(!sp){sp=document.createElement('span');sp.className='nav-n';sp.setAttribute('aria-hidden','true');b.appendChild(sp);}
+    const t=n>=10?'9+':String(n);
+    if(sp.textContent!==t){sp.textContent=t;sp.classList.remove('pop');void sp.offsetWidth;sp.classList.add('pop');}
+  });
+}
 const DV2_GO={overdue:'openOverdueList()',close:'openClosePage()',invoice:"goToInvoices('')",inbox:'openInboxList()',
   backup:"dv2Open.actAll=true;renderDashV2();dv2Scroll('dv2-actions');dv2OpenStatus()",bank:"showPage('csv',document.querySelectorAll('.nav-btn')[4]);setCsvType('bank')",
   forecast:'dv2GoForecast()',fiscal:'dv2GoFiscal()'};
