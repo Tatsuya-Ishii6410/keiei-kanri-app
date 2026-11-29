@@ -595,6 +595,13 @@ body.bs-nav2 .content :is(.page,.section-header,.card,.report-card,.tab-group){s
 .pj-marks .badge{white-space:normal;text-align:left}
 .pj-switch{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:-8px 0 4px;font-size:13px;color:var(--text-secondary);cursor:pointer}
 .pj-switch input{width:18px;height:18px;margin:0;flex:none}
+/* トグルスイッチ（Issue #5・02）：オン/オフの表示切替だけ。中身は同じチェックボックスなので onchange・保存は変わらない */
+.tg{-webkit-appearance:none;appearance:none;position:relative;width:38px!important;height:22px!important;margin:0;flex:none;border-radius:999px;background:#CBD5E1;cursor:pointer;vertical-align:middle;transition:background-color .15s ease}
+.tg::before{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s ease}
+.tg:checked{background:#3976F6}
+.tg:checked::before{transform:translateX(16px)}
+.tg:focus-visible{outline:2px solid #3976F6;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.tg,.tg::before{transition:none}}
 .pj-tab-n{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:var(--amber-bg);color:var(--amber-text);font-size:11px;font-weight:700;line-height:18px}
 .pj-tab-n:empty{display:none}
 .pj-pipe-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
@@ -1500,7 +1507,7 @@ body.bs-docview{overflow:hidden}
     <button class="tab" role="tab" aria-selected="false" id="pj-tab-btn-pipe" onclick="switchProjectTab('pipe')">見込み<span class="pj-tab-n" id="pipe-tab-n"></span></button>
   </div>
   <div id="pj-tab-list">
-  <label class="pj-switch"><input type="checkbox" id="project-show-ended" onchange="renderProjects()"> 終了した案件も表示</label>
+  <label class="pj-switch"><input type="checkbox" class="tg" role="switch" id="project-show-ended" onchange="renderProjects()"> 終了した案件も表示</label>
   <!-- 営業サマリー（表示だけ。金額・件数は renderProjects の従来の集計）。確定（契約済・進行中・完了）と見込み（商談中）を分けて出す -->
   <div class="uc-hero ui-scope pj-hero" id="pj-hero">
     <div class="pj-hero-main">
@@ -1526,7 +1533,7 @@ body.bs-docview{overflow:hidden}
   <!-- 見込み（状態＝商談中）。月の選択は出さない（全期間）。売上・CF・予測・請求の計算には入れない（billableProject のまま） -->
   <div id="pj-tab-pipe" style="display:none">
     <div class="pj-pipe-bar">
-      <label class="pj-switch"><input type="checkbox" id="pipe-show-lost" onchange="renderProjectPipeline()"> 失注を含める</label>
+      <label class="pj-switch"><input type="checkbox" class="tg" role="switch" id="pipe-show-lost" onchange="renderProjectPipeline()"> 失注を含める</label>
       <button class="btn primary" onclick="openProjectModal(null,'商談中')">+ 見込みを追加</button>
     </div>
     <div class="pj-pipe-sum" id="pipe-summary"></div>
@@ -1719,7 +1726,7 @@ body.bs-docview{overflow:hidden}
     <div class="card">
       <div class="card-header"><span class="card-title">交通費一覧</span>
         <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;font-weight:500">
-          <input id="tl-needs-edit" type="checkbox" onchange="renderTravelLedger()" style="width:auto"> 要編集のみ表示
+          <input id="tl-needs-edit" type="checkbox" class="tg" role="switch" onchange="renderTravelLedger()" style="width:auto"> 要編集のみ表示
         </label>
       </div>
       <div class="table-wrap mob-table"><table>
@@ -2031,7 +2038,7 @@ body.bs-docview{overflow:hidden}
   <div class="card">
     <div class="card-header"><span class="card-title">ダッシュボードの案内役</span></div>
     <label style="display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;cursor:pointer">
-      <input type="checkbox" id="s-rinko" onchange="setRinkoOn(this.checked)" style="width:20px;height:20px">凛子を表示する
+      <input type="checkbox" class="tg" role="switch" id="s-rinko" onchange="setRinkoOn(this.checked)" style="width:20px;height:20px">凛子を表示する
     </label>
     <div style="font-size:12px;color:var(--text-secondary);line-height:1.7">新ダッシュボードの経営コンディションと今月のハイライトに、朝日凛子のアイコンと一言を出します。
       オフにしても判定の文字はそのまま出ます（この設定はこのブラウザに保存します）。</div>
@@ -4974,7 +4981,7 @@ function renderCloseList(){
     note.innerHTML='重複の可能性：同額（100円以上）で日付が前後1日以内、取込元が違う2件（片方はメール取込・領収書取込・銀行明細CSV。交通費は除く）。'
       +'同じ支払いなら片方を削除、別の支払いなら「確認済みにする」（2件とも印を付けます）。<br>'
       +'認証の可能性：10円以下の経費。実際の支出でなければ削除、支出なら「確認済みにする」。<br>'
-      +`<label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer"><input id="cl-show-done" type="checkbox" ${showDone?'checked':''} onchange="renderCloseList()" style="width:auto"> 確認済みも表示（解除できます）</label>`;
+      +`<label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer"><input id="cl-show-done" type="checkbox" class="tg" role="switch" ${showDone?'checked':''} onchange="renderCloseList()" style="width:auto"> 確認済みも表示（解除できます）</label>`;
     const pairHtml=(pr,done)=>`<div class="inbox-item" style="${done?'opacity:.75':''}">
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:2px">
           <span class="badge ${done?'badge-gray':'badge-amber'}">${done?'確認済み':'重複の可能性'}</span>

@@ -295,6 +295,14 @@ const SCENARIO = String.raw`(async () => {
     ['.tb-icon', '.tb-chip', '.login-btn', '.tab', '.nav-btn', '.dv2-menu button', '.lt-menu [role=menuitem]'].forEach(sel => ok(txt.includes(sel + ':active'), sel + ' に押した沈みが無い'));
     ok(rules.some(r => r.type === CSSRule.MEDIA_RULE && /reduce/.test(r.conditionText) && /\.login-btn:active/.test(r.cssText)), '動きを減らす設定で沈みが無効にならない');
   });
+  // Issue #5（02）：オン/オフの表示切替5項目はトグルスイッチ（チェックボックスのまま。role=switch・class=tg）
+  await step('トグルスイッチ', async () => {
+    ['project-show-ended', 'pipe-show-lost', 'tl-needs-edit', 's-rinko'].forEach(id => { const el = document.getElementById(id); ok(el && el.classList.contains('tg') && el.getAttribute('role') === 'switch' && el.type === 'checkbox', id + ' がトグルになっていない'); });
+    ok(/id="cl-show-done" type="checkbox" class="tg" role="switch"/.test(renderCloseList.toString()), '月次締めの「完了も表示」がトグルになっていない');
+    const el = document.getElementById('project-show-ended'); ok(getComputedStyle(el).appearance === 'none' && getComputedStyle(el).width === '38px', 'トグルの見た目が当たっていない');
+    // 操作は今までどおり（チェックの切り替えで一覧が変わる）
+    nav('projects'); el.checked = true; el.dispatchEvent(new Event('change')); ok(el.checked, 'トグルが切り替わらない'); el.checked = false; el.dispatchEvent(new Event('change'));
+  });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');
     if (!d) return;
