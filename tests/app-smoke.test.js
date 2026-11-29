@@ -323,6 +323,13 @@ const SCENARIO = String.raw`(async () => {
     setSyncStatus('err', 'test'); setSyncStatus(prev === 'err' ? 'ok' : prev);
     await wait(1700); ok(!document.querySelector('.just-ok'), '完了の動きが消えない');
   });
+  // Issue #5（08）：ダッシュボードの読み込み中の骨組み（.dv2-skel）はゆるく明滅する。動きを減らす設定では止める
+  await step('スケルトンの明滅', async () => {
+    const probe = document.createElement('div'); probe.className = 'dash-v2'; probe.innerHTML = '<div class="dv2-skel h-kpi"></div>'; document.body.appendChild(probe);
+    ok(getComputedStyle(probe.firstChild).animationName === 'dv2-skel-pulse', '骨組みが明滅しない：' + getComputedStyle(probe.firstChild).animationName);
+    probe.remove();
+    ok([...document.styleSheets].some(sh => { try { return [...sh.cssRules].some(r => r.type === CSSRule.MEDIA_RULE && /reduce/.test(r.conditionText) && /dv2-skel/.test(r.cssText)); } catch (e) { return false; } }), '動きを減らす設定で明滅が止まらない');
+  });
   await step('請求書の発行', async () => {
     const d = S.quotes.find(q => isInvoiceDoc(q) && docStatusOf(q) === 'draft');
     if (!d) return;

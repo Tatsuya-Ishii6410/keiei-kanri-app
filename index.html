@@ -550,6 +550,9 @@ body.bs-nav2 .content :is(.page,.section-header,.card,.report-card,.tab-group){s
 .dash-v2 #dv-metrics .metric-card{border-radius:var(--ui-radius-item)}
 /* 読み込み中（高さは実際のカードに合わせる。動かさない） */
 .dash-v2 .dv2-skel{border-radius:var(--ui-radius-item);background:var(--ui-accent-soft)}
+@keyframes dv2-skel-pulse{50%{opacity:.55}}
+.dash-v2 .dv2-skel{animation:dv2-skel-pulse 1.4s ease-in-out infinite}   /* 読み込み中のゆるい明滅（Issue #5・08。opacity のみ） */
+@media (prefers-reduced-motion:reduce){.dash-v2 .dv2-skel{animation:none}}
 .dash-v2 .dv2-skel.h-kpi{height:206px;border-radius:var(--ui-radius-card)}
 .dash-v2 .dv2-skel.h-hero{height:208px}.dash-v2 .dv2-skel.h-trend{height:355px}.dash-v2 .dv2-skel.h-miss{height:230px}
 @media (max-width:768px){.dash-v2 .dv2-skel.h-hero{height:306px}.dash-v2 .dv2-skel.h-trend{height:349px}.dash-v2 .dv2-skel.h-kpi{height:205px}}
