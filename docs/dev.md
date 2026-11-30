@@ -63,7 +63,13 @@
   - 保存で baseVersion と画面のID（writer）を送る。GASは版が違い、最後に保存したのが別の画面なら断る（{ok:false, conflict:true}）。同じ画面の再試行（応答が届かなかった保存）は通す
   - baseVersion を送らない古いアプリ・updatedAt の無い古いシートは、今までどおり保存できる
 - 未送信の印（bizapp_sync の unsent）：saveState で立て、送れたら消す。印があるまま読み込みが成功したら、黙って置き換えず、送る／置き換えるを選ばせる。選ばなかった方は控え（bizapp_stash。30日・5件。設定の「同期の控え」からダウンロード・コピー。JSONは「データをインポート」で戻せる）
-- 同期エラーの表示を押すと理由のモーダル（modal-sync-err）。再試行は失敗した方（読み込み／保存）。断られた保存は「読み込み直す」
+- 通信の自動リトライ（Issue #6。アプリのみ・GAS は変更なし）：保存は gasPostOnce を最大4回（失敗後 2→5→10秒。GAS_RETRY_DELAYS）、1回の通信は45秒で打ち切り（GAS_TIMEOUT_MS・AbortController）。再試行中は「同期中」のまま
+  - 再送する：fetch の例外・HTTP 5xx/408/429・GAS のロック待ち切れ。再送しない：401/403/404・JSONでない応答・アプリのエラー・conflict
+  - 再送のあと conflict が返ったら、シートを1回読み直し、送った内容と同じなら成功（syncSavedSame・@sync-verify-rules）。違う・読めない・迷う → 従来どおり conflict のエラー。照合の対象は6つの一覧・番号・会社・計画・財務・月次締め（旅費・メール・銀行などは見ない）
+  - 読み込み（gasLoadRaw）も同じ間隔で fetch→JSONP の組をやり直す（401/403/404 は再試行しない）。失敗しても手元のデータは置き換えない
+  - online・画面が前面に戻ったとき、保存に失敗したまま（未送信あり）なら保存、読み込みに失敗したまま（未送信なし）なら読み込みを自動で1回（10秒の間隔。conflict・未送信の選択待ちは触らない）
+  - テスト：app-smoke の fake GAS（window.__gasFail＝Error を返すと通信失敗、window.__gasHang＝応答なし、window.__gasLoadData、GAS_RETRY_DELAYS／GAS_TIMEOUT_MS を短縮）、sync-verify.test.js
+- 同期エラーの表示を押すと理由のモーダル（modal-sync-err）。「試した回数」と保存の送信サイズも出す。再試行は失敗した方（読み込み／保存）。断られた保存は「読み込み直す」
 - 今日の日付は today()＝localToday()（端末のローカル日付）。toISOString で日付を作らない
 
 ## 注意事項
