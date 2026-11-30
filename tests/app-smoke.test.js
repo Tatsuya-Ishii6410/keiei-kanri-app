@@ -965,6 +965,28 @@ const SCENARIO = String.raw`(async () => {
       await once(() => new Response(JSON.stringify({ ok: false, error: 'dataがありません' }), { status: 200 }), 1, 'アプリのエラー');
       await once(() => new Response(JSON.stringify({ ok: false, conflict: true, error: '別の端末で更新されています。読み込み直してください' }), { status: 200 }), 1, 'conflict');
       ok(syncErrInfo.op === 'conflict', 'conflict の表示が従来どおりでない：' + syncErrInfo.op);
+      // リトライの途中で conflict：シートの内容が自分の送った内容と同じなら成功（先の送信が届いていた）
+      const conflictRes = () => new Response(JSON.stringify({ ok: false, conflict: true, error: '別の端末で更新されています。読み込み直してください' }), { status: 200 });
+      const failThenConflict = () => { let c = 0; window.__gasFail = a => a === 'save' ? (c++ === 0 ? netFail() : conflictRes()) : null; };
+      row(); failThenConflict();
+      window.__gasLoadData = () => Object.assign(JSON.parse(JSON.stringify(S)), { syncVersion: 'v-landed' });   // 届いていた＝シートは送った内容と同じ
+      g0 = window.__gas.length;
+      await pushToGAS();
+      ok(saves(g0) === 2 && dv2SyncState === 'ok' && !document.querySelector('.sync-tap'), '届いていた保存を成功として扱わない（送信 ' + saves(g0) + '回・' + dv2SyncState + '）');
+      ok(window.__gas.slice(g0).some(x => /：load$/.test(x)), 'conflict のとき、シートを読み直して照合しない');
+      ok(gasBaseVersion === 'v-landed' && !gasConflict, '照合で成功にしたのに、シートの版を取り込まない：' + gasBaseVersion);
+      // 内容が違う（別の端末が先に書いた）→ 本物の conflict。従来どおりのエラー
+      failThenConflict();
+      window.__gasLoadData = () => { const d = JSON.parse(JSON.stringify(S)); d.ledger.pop(); d.syncVersion = 'v-other'; return d; };
+      await pushToGAS();
+      ok(dv2SyncState === 'err' && syncErrInfo.op === 'conflict' && /別の端末/.test(syncErrInfo.detail), '内容が違うのに conflict のエラーにならない：' + dv2SyncState + ' ' + syncErrInfo.op);
+      // 照合の読み込み自体が失敗 → 従来どおりのエラー（成功にしない）
+      failThenConflict(); window.__gasLoadData = null;
+      const seq = window.__gasFail, keepJsonp = window.gasJsonp; window.gasJsonp = () => Promise.reject(new Error('jsonp失敗'));
+      window.__gasFail = (a, i) => a === 'load' ? new Response('x', { status: 403 }) : seq(a, i);
+      try { await pushToGAS(); } finally { window.gasJsonp = keepJsonp; }
+      ok(dv2SyncState === 'err' && syncErrInfo.op === 'conflict', '照合できないのに成功扱いになる');
+      window.__gasLoadData = null; window.__gasFail = null; gasConflict = false;
       // 応答が来ない通信：タイムアウトで失敗にして再送する（既定45秒。ここでは短縮）
       ok(typeof GAS_TIMEOUT_MS === 'number' && GAS_TIMEOUT_MS === 45000, 'タイムアウトの既定が45秒でない');
       window.GAS_TIMEOUT_MS = 60; let hang = 1;

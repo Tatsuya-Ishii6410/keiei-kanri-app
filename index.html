@@ -3685,6 +3685,40 @@ function buildSyncDiff(local,remote){
   return{rows,onlyLocal,onlyRemote,same:!any};
 }
 // ===== @sync-diff-rules-end
+// ===== 保存の照合（リトライ中に conflict が返ったとき、先の送信が実は届いていたかをシートの内容で確かめる） ===== @sync-verify-rules-begin
+/* テスト（tests/sync-verify.test.js）が切り出して Node で読む。DOM・S を触らない
+   syncSavedSame(sent, remote)：sent＝送ったデータ、remote＝読み直したシートのデータ。同じ内容なら true。
+   シートを通ると形が変わる（数値↔文字・空の項目・シートに無い列）ので、空（null・''・false・0）は同じとみなし、数値は文字にそろえて比べる。
+   比べるのは「シートが返した項目」基準：シートの列に無い項目（アプリだけの値）は見ない。迷ったら false（＝従来どおり conflict のエラー）。
+   対象：6つの一覧・番号・会社・計画・財務・月次締め。旅費・メール・銀行・バックアップなどは見ない */
+const SYNC_VERIFY_KEYS=['projects','quotes','ledger','monthlyBillings','fixedCosts','fiscalYears','nextProjectId','nextQuoteNum','nextLedgerId','nextFixedCostId','nextBillingId','company','plan','finance','monthClose'];
+function syncNorm(v){
+  if(v===null||v===undefined||v===''||v===false||v===0)return null;
+  if(Array.isArray(v)){const a=v.map(syncNorm);return a.every(x=>x===null)?null:a;}
+  if(typeof v==='object'){const o={};Object.keys(v).sort().forEach(k=>{const n=syncNorm(v[k]);if(n!==null)o[k]=n;});return Object.keys(o).length?o:null;}
+  const s=String(v);return s==='0'?null:s;
+}
+function syncSame(s,r,schema){
+  if(Array.isArray(r)){
+    const sa=Array.isArray(s)?s:[];
+    if(sa.length!==r.length)return syncNorm(s)===null&&syncNorm(r)===null;
+    const sch=new Set();r.forEach(x=>{if(x&&typeof x==='object')Object.keys(x).forEach(k=>sch.add(k));});
+    return r.every((x,i)=>syncSame(sa[i],x,sch));
+  }
+  if(r&&typeof r==='object'){
+    const so=s&&typeof s==='object'&&!Array.isArray(s)?s:{};
+    const keys=new Set();
+    Object.keys(r).forEach(k=>{if(syncNorm(r[k])!==null)keys.add(k);});
+    Object.keys(so).forEach(k=>{if(syncNorm(so[k])!==null&&(schema?schema.has(k):k in r))keys.add(k);});
+    return [...keys].every(k=>syncSame(so[k],r[k]));
+  }
+  return syncNorm(s)===syncNorm(r);
+}
+function syncSavedSame(sent,remote){
+  if(!sent||typeof sent!=='object'||!remote||typeof remote!=='object')return false;
+  return SYNC_VERIFY_KEYS.every(k=>syncSame(sent[k],remote[k]));
+}
+// ===== @sync-verify-rules-end
 loadSyncMeta();
 
 /* ===== Google Sheets 同期 ========================================== */
@@ -4066,9 +4100,21 @@ async function gasPostOnce(body){
   }catch(e){throw gasRetryErr(e.message||'通信に失敗しました',true);}
   if(!res.ok)throw gasRetryErr('HTTP '+res.status,/^(5\d\d|408|429)$/.test(String(res.status)));
   const json=await res.json();
-  if(json&&json.conflict){gasConflict=true;throw gasRetryErr(json.error||'別の端末で更新されています。読み込み直してください',false);}
+  if(json&&json.conflict){gasConflict=true;throw Object.assign(gasRetryErr(json.error||'別の端末で更新されています。読み込み直してください',false),{conflict:true});}
   if(!json.ok)throw gasRetryErr(json.error||'保存に失敗しました',/競合しました|他の書き込み/.test(json.error||''));
   return json;
+}
+
+// 再送の途中で conflict が返ったとき：先の送信が実は届いていたのかもしれない。シートを読み直し、送った内容と同じなら成功（版を取り込む）。
+// 違う・読めない・照合に迷う → null（従来どおり conflict のエラー）。本物の conflict を成功にしないため、迷ったら null
+async function gasVerifyLanded(body){
+  try{
+    const r=await gasLoadRaw();
+    if(!r||!r.ok||!r.data)return null;
+    const d=r.data,ver=d.syncVersion!=null?String(d.syncVersion):'';
+    if(!ver||!syncSavedSame(JSON.parse(body).data,d))return null;
+    return{ok:true,version:ver,verified:true};
+  }catch(e){return null;}
 }
 
 // 現在の全データをスプレッドシートへ書き込む
@@ -4092,6 +4138,7 @@ async function pushToGAS(manual){
       tries++;
       try{json=await gasPostOnce(body);}
       catch(e){
+        if(e.conflict&&tries>1){json=await gasVerifyLanded(body);if(json)break;}   // 再送のあとの conflict は、先の送信が届いていた可能性
         if(!e.retry||tries>delays.length)throw e;
         setSyncStatus('sync',`再送中（${tries+1}/${delays.length+1}回目）`);
         await gasSleep(delays[tries-1]);
