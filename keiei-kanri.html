@@ -4040,6 +4040,27 @@ function scheduleGasSave(){
   gasSaveTimer=setTimeout(()=>{pushToGAS();},600);
 }
 
+/* ---- 保存の自動リトライ（Issue #6）。通信の失敗は、間隔を広げて最大3回やり直す（計4回送る）。その間は「同期中」のまま ----
+   再送してよい失敗＝fetch の例外・HTTP 5xx/408/429・GASのロック待ち切れ（e.retry=true）。
+   再送しない＝401/403/404・JSONでない応答・GASのアプリのエラー・conflict（やり直しても結果が同じ、または危険）。
+   保存は全上書き＋同じ画面（writer）からの再送は GAS が断らないので、先の送信が届いていても二重にはならない */
+const GAS_RETRY_DELAYS=[2000,5000,10000];
+function gasRetryDelays(){return Array.isArray(window.GAS_RETRY_DELAYS)?window.GAS_RETRY_DELAYS:GAS_RETRY_DELAYS;}
+const gasSleep=ms=>new Promise(r=>setTimeout(r,ms));
+const gasRetryErr=(msg,retry)=>Object.assign(new Error(msg),{retry:!!retry});
+// 保存の1回分。成功なら応答のJSON、失敗なら Error（e.retry で再送の可否）を投げる
+async function gasPostOnce(body){
+  let res;
+  try{
+    res=await fetch(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body,redirect:'follow'});   // text/plain でプリフライト(OPTIONS)を回避
+  }catch(e){throw gasRetryErr(e.message||'通信に失敗しました',true);}
+  if(!res.ok)throw gasRetryErr('HTTP '+res.status,/^(5\d\d|408|429)$/.test(String(res.status)));
+  const json=await res.json();
+  if(json&&json.conflict){gasConflict=true;throw gasRetryErr(json.error||'別の端末で更新されています。読み込み直してください',false);}
+  if(!json.ok)throw gasRetryErr(json.error||'保存に失敗しました',/競合しました|他の書き込み/.test(json.error||''));
+  return json;
+}
+
 // 現在の全データをスプレッドシートへ書き込む
 async function pushToGAS(manual){
   if(!gasEnabled()){
@@ -4052,18 +4073,20 @@ async function pushToGAS(manual){
   setSyncStatus('sync');
   const rev=gasLocalRev;
   try{
-    // Content-Type を text/plain にしてプリフライト(OPTIONS)を回避する
     // baseVersion：読み込んだ時の版（シートの版と違えば、GASは保存を断る）。版が無ければ送らない（今までどおり保存）
-    const res=await fetch(GAS_URL,{
-      method:'POST',
-      headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body:JSON.stringify({action:'save',data:S,baseVersion:gasBaseVersion||undefined,writer:gasWriterId}),
-      redirect:'follow'
-    });
-    if(!res.ok)throw new Error('HTTP '+res.status);
-    const json=await res.json();
-    if(json&&json.conflict){gasConflict=true;throw new Error(json.error||'別の端末で更新されています。読み込み直してください');}
-    if(!json.ok)throw new Error(json.error||'保存に失敗しました');
+    // 再送でも同じ本文（最初に作った内容）を送る。送っている間に変わった分は、次の保存で送る
+    const body=JSON.stringify({action:'save',data:S,baseVersion:gasBaseVersion||undefined,writer:gasWriterId});
+    const delays=gasRetryDelays();
+    let json=null,tries=0;
+    while(!json){
+      tries++;
+      try{json=await gasPostOnce(body);}
+      catch(e){
+        if(!e.retry||tries>delays.length)throw e;
+        setSyncStatus('sync',`再送中（${tries+1}/${delays.length+1}回目）`);
+        await gasSleep(delays[tries-1]);
+      }
+    }
     gasConflict=false;
     if(json.version)gasBaseVersion=String(json.version);
     if(gasLocalRev===rev)gasUnsent=false;   // 送っている間に変わった分は、次の保存で送る

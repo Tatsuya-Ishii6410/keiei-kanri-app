@@ -76,6 +76,8 @@ const PRELUDE = String.raw`(() => {
   window.__step = '読み込み';
   window.__alerts = [];
   window.__gas = [];
+  window.__gasBytes = [];
+  window.GAS_RETRY_DELAYS = [20, 20, 20];   // リトライの待ちを短く（本番は 2・5・10 秒）。タイムアウトも段ごとに短くする
   // エラーはページの中で、その時の段の名前を付けて集める（DevTools のイベントは名前が遅れて付くことがあるので予備）
   window.__errs = [];
   const errText = e => String(e && (e.stack || e.message) || e).split(String.fromCharCode(10)).slice(0, 3).join(' / ');
@@ -112,7 +114,7 @@ const PRELUDE = String.raw`(() => {
   const reply = obj => new Response(JSON.stringify(obj), { status: 200, headers: { 'Content-Type': 'application/json' } });
   const gasReply = action => {
     switch (action) {
-      case 'load': return { ok: true, data: JSON.parse(JSON.stringify(SEED)), gasVersion: typeof GAS_EXPECTED_VERSION === 'string' ? GAS_EXPECTED_VERSION : undefined };   // GAS version = the app's expected one
+      case 'load': return { ok: true, data: window.__gasLoadData ? window.__gasLoadData() : JSON.parse(JSON.stringify(SEED)), gasVersion: typeof GAS_EXPECTED_VERSION === 'string' ? GAS_EXPECTED_VERSION : undefined };   // GAS version = the app's expected one
       case 'inboxScan': return { ok: true, read: 1, ready: 1, failed: 0, unsupported: 0, remaining: 0 };
       case 'inboxList': return { ok: true, items: [{ fileId: 'f1', kind: '領収書', status: 'ready', fileName: 'r.jpg', data: { date: ymdOf(now), amount: 1100, payee: '文具店' }, confidence: '高' }] };
       case 'driveList': return { ok: true, files: [{ id: 'o1', name: 'old.pdf', processed: false }] };
@@ -128,7 +130,12 @@ const PRELUDE = String.raw`(() => {
       let action = (url.match(/[?&]action=([^&]+)/) || [])[1];
       if (!action && init && init.body) { try { action = JSON.parse(init.body).action; } catch (e) {} }
       window.__gas.push(window.__step + '：' + action);
-      const fail = window.__gasFail && window.__gasFail(action);   // 同期エラーの段：失敗の応答を返す
+      if (init && typeof init.body === 'string') window.__gasBytes.push(init.body.length);   // 送った本文の長さ（保存の送信サイズの確認）
+      if (window.__gasHang && window.__gasHang(action)) {   // 応答が来ない通信：中止（signal）されるまで待つ
+        return new Promise((_, rej) => { if (init && init.signal) init.signal.addEventListener('abort', () => rej(new DOMException('Aborted', 'AbortError'))); });
+      }
+      const fail = window.__gasFail && window.__gasFail(action, init);   // 同期エラーの段：失敗の応答を返す（Error を返すと通信の失敗として投げる）
+      if (fail instanceof Error) throw fail;
       if (fail) return fail;
       return reply(gasReply(action));
     }
@@ -925,6 +932,41 @@ const SCENARIO = String.raw`(async () => {
     } finally {
       window.__gasFail = null; closeModal('modal-sync-err');
       S.ledger = S.ledger.filter(x => x.id !== 995); saveLocal(); setSyncStatus('ok');
+    }
+  });
+  await step('同期のリトライ：保存（Issue #6）', async () => {
+    const saves = g0 => window.__gas.slice(g0).filter(x => /：save$/.test(x)).length;
+    const netFail = () => new TypeError('Load failed');
+    const row = () => S.ledger.push({ id: 996, date: '2026-01-06', type: '雑費', desc: 'リトライの確認', amount: 1, status: 'actual' });
+    try {
+      // 2回失敗→3回目で成功：同期中のまま進み、エラーは出ない
+      let n = 2; const seen = [];
+      window.__gasFail = a => { if (a !== 'save') return null; seen.push(dv2SyncState); return n-- > 0 ? netFail() : null; };
+      let g0 = window.__gas.length; row();
+      await pushToGAS();
+      ok(saves(g0) === 3, '2回失敗のあと3回目で成功しない（送った回数 ' + saves(g0) + '）');
+      ok(seen.length === 3 && seen.every(s => s === 'sync'), '再送のあいだ「同期中」のままにならない：' + seen.join());
+      ok(dv2SyncState === 'ok' && !document.querySelector('.sync-tap'), '成功しても同期エラーが残る');
+      // 4回とも失敗：同期エラー（最初の1回＋再試行3回）
+      window.__gasFail = a => a === 'save' ? netFail() : null;
+      g0 = window.__gas.length;
+      await pushToGAS();
+      ok(saves(g0) === 4, '全部失敗のときの送信回数が4回でない：' + saves(g0));
+      ok(dv2SyncState === 'err' && syncErrInfo.op === 'push' && /Load failed/.test(syncErrInfo.detail), '全部失敗で同期エラーにならない');
+      // HTTP 503・GASのロック待ち切れは再送する。401/403/404・JSONでない応答・アプリのエラーは再送しない
+      const once = async (fail, want, label) => {
+        window.__gasFail = a => a === 'save' ? fail() : null;
+        const g = window.__gas.length; await pushToGAS();
+        ok(saves(g) === want, label + '：送信回数 ' + saves(g) + '（期待 ' + want + '）');
+      };
+      await once(() => new Response('busy', { status: 503 }), 4, 'HTTP 503');
+      await once(() => new Response(JSON.stringify({ ok: false, error: '他の書き込み処理と競合しました。少し待って再試行してください。' }), { status: 200 }), 4, 'ロック待ち切れ');
+      await once(() => new Response('forbidden', { status: 403 }), 1, 'HTTP 403');
+      await once(() => new Response(JSON.stringify({ ok: false, error: 'dataがありません' }), { status: 200 }), 1, 'アプリのエラー');
+      await once(() => new Response(JSON.stringify({ ok: false, conflict: true, error: '別の端末で更新されています。読み込み直してください' }), { status: 200 }), 1, 'conflict');
+      ok(syncErrInfo.op === 'conflict', 'conflict の表示が従来どおりでない：' + syncErrInfo.op);
+    } finally {
+      window.__gasFail = null; S.ledger = S.ledger.filter(x => x.id !== 996); saveLocal(); gasConflict = false; setSyncStatus('ok');
     }
   });
   await step('GASの版：古い・無い・一致（上部の注意・手順・同期エラーのモーダル。機能は止めない）', async () => {
