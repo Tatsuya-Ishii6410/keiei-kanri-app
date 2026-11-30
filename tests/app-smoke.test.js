@@ -1009,6 +1009,40 @@ const SCENARIO = String.raw`(async () => {
       window.__gasFail = null; S.ledger = S.ledger.filter(x => x.id !== 996); saveLocal(); gasConflict = false; setSyncStatus('ok');
     }
   });
+  await step('同期のリトライ：通信の復帰・画面が前面に戻ったときの自動再送（Issue #6）', async () => {
+    const saves = g0 => window.__gas.slice(g0).filter(x => /：save$/.test(x)).length;
+    const wait2 = ms => new Promise(r => setTimeout(r, ms));
+    const fail = () => { window.__gasFail = a => a === 'save' ? new TypeError('Load failed') : null; };
+    try {
+      S.ledger.push({ id: 997, date: '2026-01-07', type: '雑費', desc: '復帰の確認', amount: 1, status: 'actual' });
+      // 保存に失敗したまま（未送信あり）→ オンライン復帰で自動再送
+      fail(); gasUnsent = true; await pushToGAS();
+      ok(dv2SyncState === 'err' && syncErrInfo.op === 'push', '前提：保存の同期エラーにならない');
+      window.__gasFail = null; gasResumeAt = 0;
+      let g0 = window.__gas.length;
+      window.dispatchEvent(new Event('online')); await wait2(300);
+      ok(saves(g0) === 1 && dv2SyncState === 'ok', 'オンライン復帰で自動再送されない（送信 ' + saves(g0) + '回・' + dv2SyncState + '）');
+      // 画面が前面に戻ったとき
+      fail(); gasUnsent = true; await pushToGAS(); window.__gasFail = null; gasResumeAt = 0;
+      g0 = window.__gas.length;
+      document.dispatchEvent(new Event('visibilitychange')); await wait2(300);
+      ok(saves(g0) === 1 && dv2SyncState === 'ok', '画面が前面に戻っても自動再送されない（送信 ' + saves(g0) + '回）');
+      // 失敗していない・conflict・未送信なしのときは送らない（勝手に上書きしない）
+      g0 = window.__gas.length; gasResumeAt = 0;
+      window.dispatchEvent(new Event('online')); await wait2(200);
+      ok(saves(g0) === 0, '同期済みなのに再送された');
+      window.__gasFail = a => a === 'save' ? new Response(JSON.stringify({ ok: false, conflict: true, error: '別の端末で更新されています。読み込み直してください' }), { status: 200 }) : null;
+      gasUnsent = true; await pushToGAS(); window.__gasFail = null; gasResumeAt = 0; g0 = window.__gas.length;
+      window.dispatchEvent(new Event('online')); await wait2(200);
+      ok(saves(g0) === 0 && syncErrInfo.op === 'conflict', 'conflict のあと、自動で上書きしてしまう');
+      // 続けて何度も出ても、短い間隔では1回しか送らない
+      gasConflict = false; fail(); gasUnsent = true; await pushToGAS(); window.__gasFail = null; gasResumeAt = 0; g0 = window.__gas.length;
+      window.dispatchEvent(new Event('online')); window.dispatchEvent(new Event('online')); await wait2(300);
+      ok(saves(g0) === 1, '短い間に何度も再送する：' + saves(g0));
+    } finally {
+      window.__gasFail = null; gasConflict = false; S.ledger = S.ledger.filter(x => x.id !== 997); saveLocal(); setSyncStatus('ok');
+    }
+  });
   await step('GASの版：古い・無い・一致（上部の注意・手順・同期エラーのモーダル。機能は止めない）', async () => {
     const note = document.getElementById('gas-ver-note');
     const shown = () => !note.hidden && note.getClientRects().length > 0;

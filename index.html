@@ -4114,6 +4114,19 @@ async function gasPostOnce(body){
   return json;
 }
 
+// 通信が戻った（online）・画面が前面に戻った（iPhoneは裏に回ると通信が止まる）とき、失敗したままなら自動で1回やり直す。
+// 保存の失敗（未送信あり）→保存、読み込みの失敗（未送信なし）→読み込み。conflict・未送信の選択待ちは触らない。10秒以内の続けての呼び出しは無視
+let gasResumeAt=0;
+function gasResumeIfFailed(){
+  const now=Date.now();
+  if(!gasEnabled()||gasSaving||dv2SyncState!=='err'||!syncErrInfo||now<gasResumeAt)return;
+  const op=syncErrInfo.op;
+  if(op==='push'&&gasUnsent){gasResumeAt=now+10000;pushToGAS();}
+  else if(op==='load'&&!gasUnsent){gasResumeAt=now+10000;loadFromGAS();}
+}
+window.addEventListener('online',gasResumeIfFailed);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')gasResumeIfFailed();});
+
 // 再送の途中で conflict が返ったとき：先の送信が実は届いていたのかもしれない。シートを読み直し、送った内容と同じなら成功（版を取り込む）。
 // 違う・読めない・照合に迷う → null（従来どおり conflict のエラー）。本物の conflict を成功にしないため、迷ったら null
 async function gasVerifyLanded(body){
