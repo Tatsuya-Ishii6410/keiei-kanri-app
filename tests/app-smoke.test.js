@@ -1009,6 +1009,46 @@ const SCENARIO = String.raw`(async () => {
       window.__gasFail = null; S.ledger = S.ledger.filter(x => x.id !== 996); saveLocal(); gasConflict = false; setSyncStatus('ok');
     }
   });
+  await step('同期のリトライ：読み込み（Issue #6）', async () => {
+    const loads = g0 => window.__gas.slice(g0).filter(x => /：load$/.test(x)).length;
+    const keepJsonp = window.gasJsonp;
+    const marker = { id: 998, date: '2026-01-08', type: '雑費', desc: '読み込み失敗でも消えない', amount: 1, status: 'actual' };
+    try {
+      window.gasJsonp = () => Promise.reject(new Error('jsonp失敗'));   // fetch が落ちたときの保険（JSONP）も落ちる＝完全な失敗
+      gasUnsent = false; gasResumeAt = Date.now() + 60000;
+      // 2回失敗→3回目で成功（fetch→JSONP の組で1回）
+      let n = 2; const seen = [];
+      window.__gasFail = a => { if (a !== 'load') return null; seen.push(dv2SyncState); return n-- > 0 ? new TypeError('Load failed') : null; };
+      let g0 = window.__gas.length;
+      await loadFromGAS();
+      ok(loads(g0) === 3 && dv2SyncState === 'ok' && !document.querySelector('.sync-tap'), '読み込みが2回失敗のあと3回目で成功しない（' + loads(g0) + '回・' + dv2SyncState + '）');
+      ok(seen.length === 3 && seen.every(s => s === 'sync'), '読み込みの再試行のあいだ「同期中」のままにならない：' + seen.join());
+      // 全部失敗：同期エラー（元の文面・試した回数）。手元のデータは置き換わらない
+      S.ledger.push(marker); saveLocal();
+      window.__gasFail = a => a === 'load' ? new TypeError('Load failed') : null;
+      g0 = window.__gas.length;
+      await loadFromGAS();
+      ok(loads(g0) === 4 && dv2SyncState === 'err' && syncErrInfo.op === 'load', '読み込みが全部失敗しても、4回試して同期エラーにならない（' + loads(g0) + '回）');
+      ok(S.ledger.some(x => x.id === 998), '読み込みに失敗したのに、手元のデータが置き換わった');
+      openSyncErr();
+      ok(/4回.*再送3回/.test(document.getElementById('se-try').textContent) && !/送信/.test(document.getElementById('se-try').textContent), '読み込みの失敗に、試した回数が出ない／送信サイズが出ている：' + document.getElementById('se-try').textContent);
+      closeModal('modal-sync-err');
+      // 403（公開の範囲の変更など）は再試行しない
+      window.__gasFail = a => a === 'load' ? new Response('forbidden', { status: 403 }) : null;
+      g0 = window.__gas.length;
+      await loadFromGAS();
+      ok(loads(g0) === 1 && dv2SyncState === 'err', 'HTTP 403 の読み込みを再試行している（' + loads(g0) + '回）');
+      // 応答が来ない読み込み：タイムアウトで諦めて再試行
+      window.GAS_TIMEOUT_MS = 60; let hang = 1; window.__gasFail = null;
+      window.__gasHang = a => a === 'load' && hang-- > 0;
+      g0 = window.__gas.length;
+      await loadFromGAS();
+      ok(loads(g0) === 2 && dv2SyncState === 'ok', '応答が来ない読み込みを、タイムアウトで諦めて再試行しない（' + loads(g0) + '回・' + dv2SyncState + '）');
+    } finally {
+      window.__gasFail = null; window.__gasHang = null; window.GAS_TIMEOUT_MS = undefined; window.gasJsonp = keepJsonp; gasResumeAt = 0;
+      closeModal('modal-sync-err'); S.ledger = S.ledger.filter(x => x.id !== 998); saveLocal(); setSyncStatus('ok');
+    }
+  });
   await step('同期のリトライ：通信の復帰・画面が前面に戻ったときの自動再送（Issue #6）', async () => {
     const saves = g0 => window.__gas.slice(g0).filter(x => /：save$/.test(x)).length;
     const wait2 = ms => new Promise(r => setTimeout(r, ms));

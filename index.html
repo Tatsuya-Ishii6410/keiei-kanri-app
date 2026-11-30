@@ -3870,14 +3870,30 @@ function gasJsonp(url){
   });
 }
 
-async function gasLoadRaw(){
+// 読み込みの1回分：fetch（タイムアウト付き）→ だめなら JSONP。どちらも失敗なら投げる（e.permanent＝401/403/404 は再試行しない）
+async function gasLoadOnce(){
   const url=GAS_URL+'?action=load';
+  let first;
   try{
-    const res=await fetch(url,{method:'GET',redirect:'follow'});
+    const res=await gasFetchTimed(url,{method:'GET',redirect:'follow'});
     if(!res.ok)throw new Error('HTTP '+res.status);
     return await res.json();
-  }catch(e){
-    return await gasJsonp(url);
+  }catch(e){first=e;}
+  try{return await gasJsonp(url);}
+  catch(e2){throw Object.assign(e2,{permanent:/HTTP (401|403|404)/.test(first.message)});}
+}
+// 読み込み（Issue #6）：失敗したら、保存と同じ間隔（2→5→10秒・最大3回）でやり直す。その間は「同期中」のまま
+async function gasLoadRaw(){
+  const delays=gasRetryDelays();
+  gasTryInfo={tries:0,bytes:0};
+  for(let tries=1;;tries++){
+    gasTryInfo.tries=tries;
+    try{return await gasLoadOnce();}
+    catch(e){
+      if(e.permanent||tries>delays.length)throw e;
+      setSyncStatus('sync',`再読み込み中（${tries+1}/${delays.length+1}回目）`);
+      await gasSleep(delays[tries-1]);
+    }
   }
 }
 
@@ -4131,7 +4147,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 // 違う・読めない・照合に迷う → null（従来どおり conflict のエラー）。本物の conflict を成功にしないため、迷ったら null
 async function gasVerifyLanded(body){
   try{
-    const r=await gasLoadRaw();
+    const r=await gasLoadOnce();   // 照合は1回だけ（再試行の待ちで保存を長引かせない）
     if(!r||!r.ok||!r.data)return null;
     const d=r.data,ver=d.syncVersion!=null?String(d.syncVersion):'';
     if(!ver||!syncSavedSame(JSON.parse(body).data,d))return null;
