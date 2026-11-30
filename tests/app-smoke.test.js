@@ -953,6 +953,13 @@ const SCENARIO = String.raw`(async () => {
       await pushToGAS();
       ok(saves(g0) === 4, '全部失敗のときの送信回数が4回でない：' + saves(g0));
       ok(dv2SyncState === 'err' && syncErrInfo.op === 'push' && /Load failed/.test(syncErrInfo.detail), '全部失敗で同期エラーにならない');
+      // 理由のモーダルに、試した回数と送信サイズ（実際に送った本文のバイト数と一致）
+      openSyncErr();
+      const tryTxt = document.getElementById('se-try').textContent;
+      const m = tryTxt.match(/4回.*再送3回.*送信 約([0-9]+(?:[.][0-9])?)KB/);
+      const chars = window.__gasBytes[window.__gasBytes.length - 1] / 1024;   // 文字数。日本語は1文字が3バイトなので、表示のKBはこれ以上
+      ok(m && Number(m[1]) >= Math.floor(chars * 10) / 10 - 0.1 && Number(m[1]) <= chars * 3 + 0.1, '試した回数・送信サイズが出ない／合わない：' + tryTxt + '（文字数 ' + chars.toFixed(1) + 'K）');
+      closeModal('modal-sync-err');
       // HTTP 503・GASのロック待ち切れは再送する。401/403/404・JSONでない応答・アプリのエラーは再送しない
       const once = async (fail, want, label) => {
         window.__gasFail = a => a === 'save' ? fail() : null;

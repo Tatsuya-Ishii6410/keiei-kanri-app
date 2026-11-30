@@ -2297,6 +2297,7 @@ body.bs-docview{overflow:hidden}
   <div class="se-rows">
     <div><span class="se-k">失敗した処理</span><span id="se-op"></span></div>
     <div><span class="se-k">発生時刻</span><span id="se-at"></span></div>
+    <div id="se-try-row"><span class="se-k">試した回数</span><span id="se-try"></span></div>
     <div><span class="se-k">最後に同期できた時刻</span><span id="se-ok"></span></div>
     <div><span class="se-k">GASの版</span><span id="se-ver"></span></div>
     <div><span class="se-k">元の文面</span><code id="se-detail"></code></div>
@@ -3767,7 +3768,7 @@ function setSyncStatus(state,detail,op){
   };
   const m=map[state]||map.off;
   if(state==='ok')syncLastOkAt=new Date();
-  if(state==='err')syncErrInfo={detail:String(detail||''),at:new Date(),op:['load','conflict','unsent'].includes(op)?op:'push'};
+  if(state==='err')syncErrInfo={detail:String(detail||''),at:new Date(),op:['load','conflict','unsent'].includes(op)?op:'push',tryInfo:op==='unsent'?null:gasTryInfo};
   const isErr=state==='err';
   // 直前が「同期中」で今回「同期済み」になったときだけ、完了の動きを一度出す（Issue #5・04/11）
   dv2SyncJustOk=state==='ok'&&dv2SyncState==='sync';
@@ -3796,7 +3797,12 @@ function setSyncStatus(state,detail,op){
 let dv2SyncJustOk=false;   // 同期が終わった直後（完了の動きを出す間だけ true）
 let dv2SyncState='off';   // 新ダッシュボードのあいさつ行に出す同期の状態（setSyncStatus と同じ判定）
 let syncLastOkAt=null;    // 最後に同期できた時刻
-let syncErrInfo=null;     // 最後の同期エラー {detail, at, op:'load'|'push'}
+let syncErrInfo=null;     // 最後の同期エラー {detail, at, op:'load'|'push', tryInfo}
+let gasTryInfo=null;      // 最後の保存・読み込みで試した回数と送信サイズ {tries, bytes}（同期エラーの理由に出す）
+function syncTryText(t){
+  if(!t||!t.tries)return '';
+  return (t.tries>1?`${t.tries}回（最初の1回＋再送${t.tries-1}回）`:'1回（再送なし）')+(t.bytes>0?`／送信 約${t.bytes>=102400?Math.round(t.bytes/1024):(t.bytes/1024).toFixed(1)}KB`:'');
+}
 // 同期エラーの時だけ、表示を押せるようにする（押すと理由のモーダル）
 function syncErrTapable(el,on){
   el.classList.toggle('sync-tap',on);
@@ -3829,6 +3835,8 @@ function renderSyncErr(){
   set('se-retry',x.op==='conflict'?'読み込み直す':x.op==='unsent'?'選び直す':'再試行');
   set('se-detail',x.detail||'（なし）');
   set('se-at',syncTimeStr(x.at));
+  const tt=syncTryText(x.tryInfo),tr=document.getElementById('se-try-row');
+  set('se-try',tt);if(tr)tr.hidden=!tt;
   set('se-ok',syncTimeStr(syncLastOkAt));
   set('se-ver',gasVersionText());
   const sv=document.getElementById('se-ver');if(sv)sv.classList.toggle('is-stale',gasVersionStale());
@@ -3943,6 +3951,7 @@ function isRemoteEmpty(d){
 async function loadFromGAS(){
   if(!gasEnabled()){setSyncStatus('off');return;}
   setSyncStatus('sync');
+  gasTryInfo=null;   // 読み込みの失敗に、前の保存の回数を出さない
   let json;
   try{
     json=await gasLoadRaw();
@@ -4134,8 +4143,9 @@ async function pushToGAS(manual){
     const body=JSON.stringify({action:'save',data:S,baseVersion:gasBaseVersion||undefined,writer:gasWriterId});
     const delays=gasRetryDelays();
     let json=null,tries=0;
+    gasTryInfo={tries:0,bytes:new Blob([body]).size};   // 失敗したとき、理由のモーダルに出す
     while(!json){
-      tries++;
+      tries++;gasTryInfo.tries=tries;
       try{json=await gasPostOnce(body);}
       catch(e){
         if(e.conflict&&tries>1){json=await gasVerifyLanded(body);if(json)break;}   // 再送のあとの conflict は、先の送信が届いていた可能性
