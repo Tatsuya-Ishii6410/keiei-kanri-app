@@ -965,7 +965,18 @@ const SCENARIO = String.raw`(async () => {
       await once(() => new Response(JSON.stringify({ ok: false, error: 'dataがありません' }), { status: 200 }), 1, 'アプリのエラー');
       await once(() => new Response(JSON.stringify({ ok: false, conflict: true, error: '別の端末で更新されています。読み込み直してください' }), { status: 200 }), 1, 'conflict');
       ok(syncErrInfo.op === 'conflict', 'conflict の表示が従来どおりでない：' + syncErrInfo.op);
+      // 応答が来ない通信：タイムアウトで失敗にして再送する（既定45秒。ここでは短縮）
+      ok(typeof GAS_TIMEOUT_MS === 'number' && GAS_TIMEOUT_MS === 45000, 'タイムアウトの既定が45秒でない');
+      window.GAS_TIMEOUT_MS = 60; let hang = 1;
+      window.__gasHang = a => a === 'save' && hang-- > 0; window.__gasFail = null;
+      g0 = window.__gas.length;
+      await pushToGAS();
+      ok(saves(g0) === 2 && dv2SyncState === 'ok', '応答が来ない1回目をタイムアウトで諦めて再送しない（送信 ' + saves(g0) + '回・' + dv2SyncState + '）');
+      hang = 99; g0 = window.__gas.length;
+      await pushToGAS();
+      ok(saves(g0) === 4 && dv2SyncState === 'err' && /タイムアウト/.test(syncErrInfo.detail), '応答が来ないままのとき、タイムアウトの同期エラーにならない：' + syncErrInfo.detail);
     } finally {
+      window.__gasHang = null; window.GAS_TIMEOUT_MS = undefined;
       window.__gasFail = null; S.ledger = S.ledger.filter(x => x.id !== 996); saveLocal(); gasConflict = false; setSyncStatus('ok');
     }
   });

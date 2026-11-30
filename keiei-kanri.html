@@ -4046,13 +4046,23 @@ function scheduleGasSave(){
    保存は全上書き＋同じ画面（writer）からの再送は GAS が断らないので、先の送信が届いていても二重にはならない */
 const GAS_RETRY_DELAYS=[2000,5000,10000];
 function gasRetryDelays(){return Array.isArray(window.GAS_RETRY_DELAYS)?window.GAS_RETRY_DELAYS:GAS_RETRY_DELAYS;}
+const GAS_TIMEOUT_MS=45000;   // 1回の通信の上限。電波が切れて止まった通信を失敗にして、再送に回す
+function gasTimeoutMs(){return Number(window.GAS_TIMEOUT_MS)>0?Number(window.GAS_TIMEOUT_MS):GAS_TIMEOUT_MS;}
 const gasSleep=ms=>new Promise(r=>setTimeout(r,ms));
 const gasRetryErr=(msg,retry)=>Object.assign(new Error(msg),{retry:!!retry});
+// fetch にタイムアウトを付ける（AbortController）。時間切れは Error('タイムアウトしました…')
+async function gasFetchTimed(url,init){
+  const ac=new AbortController(),ms=gasTimeoutMs();
+  const t=setTimeout(()=>ac.abort(),ms);
+  try{return await fetch(url,Object.assign({},init,{signal:ac.signal}));}
+  catch(e){throw ac.signal.aborted?new Error(`タイムアウトしました（${Math.round(ms/1000)}秒）`):e;}
+  finally{clearTimeout(t);}
+}
 // 保存の1回分。成功なら応答のJSON、失敗なら Error（e.retry で再送の可否）を投げる
 async function gasPostOnce(body){
   let res;
   try{
-    res=await fetch(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body,redirect:'follow'});   // text/plain でプリフライト(OPTIONS)を回避
+    res=await gasFetchTimed(GAS_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body,redirect:'follow'});   // text/plain でプリフライト(OPTIONS)を回避
   }catch(e){throw gasRetryErr(e.message||'通信に失敗しました',true);}
   if(!res.ok)throw gasRetryErr('HTTP '+res.status,/^(5\d\d|408|429)$/.test(String(res.status)));
   const json=await res.json();
